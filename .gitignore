@@ -1,0 +1,44 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*.tfvars
+!*.tfvars.example
+plan.json
+
+# 시크릿·키
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+*.ppk
+kubeconfig
+secrets/
+
+# 런타임·빌드
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+
+# 측정 원본(대용량) — 요약본만 evidence/에 커밋
+tests/k6/results/*.json
+*.log
+!scenarios/**/mock-*.log
+
+# OS·에디터
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

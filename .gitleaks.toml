@@ -1,0 +1,17 @@
+# gitleaks 설정 — 기본 규칙 + S4용 더미 시크릿 허용 목록
+title = "SafeDesk gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "S4 시나리오 재현용 더미 시크릿과 예시 파일은 탐지 제외"
+paths = [
+  '''scenarios/s4-secret-egress/dummy/.*''',
+  '''.*\.tfvars\.example$''',
+  '''\.env\.example$''',
+]
+# 더미 값은 반드시 이 접두사로 시작하게 만든다
+regexes = [
+  '''SAFEDESK_DUMMY_[A-Z0-9_]+''',
+]
