@@ -19,5 +19,5 @@
 - **검증 방법**: Solid Cloud 콘솔의 계정 한도 화면과 대조
 - **판정**: ❌ — 실제 한도는 인스턴스 8 · vCPU 8 · 메모리 16GiB · 스토리지 120GiB. vCPU·메모리 모두 초과
 - **조치**: 6 VM(lb·web01·web02·db·cache·mon), 8 vCPU / 16GB / 120GB로 재설계. bastion을 mon에 합침. 자원 증설은 Slack #민원상담에 요청(11/20)
-- **근거**: `evidence/ai/01-quota.png` (마스킹) _(첨부 예정)_
+- **근거**: [evidence/ai/01-quota.png](evidence/ai/01-quota.png) — Solid Cloud 계정 한도 화면 (한도 영역만 잘라내 식별 정보 없음)
 - **교훈**: 환경 제약은 자료가 아니라 실제 콘솔 값으로 먼저 확정하고 AI에게 입력으로 준다 → CLAUDE.md에 한도 규칙 추가
