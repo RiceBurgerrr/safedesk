@@ -1,0 +1,25 @@
+# SafeDesk CI — push/PR마다 보안 검사 자동 실행
+# 지금은 시크릿 스캔만. Terraform 작성 후 fmt/validate/tflint/checkov/conftest 잡을 추가한다.
+# apply는 CI에서 하지 않는다 (사람이 plan 확인 후 로컬에서 실행).
+name: security
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # 커밋 이력 전체 스캔 (이력 속 시크릿도 감점 대상)
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 개인 계정 레포는 GITLEAKS_LICENSE 불필요. 루트의 .gitleaks.toml 자동 적용

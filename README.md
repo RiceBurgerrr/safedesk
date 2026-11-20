@@ -40,6 +40,14 @@ terraform plan -out tfplan
 terraform apply tfplan                          # 사람이 plan 확인 후 직접 실행
 ```
 
+## 시크릿 유출 방지 (2단계)
+| 단계 | 시점 | 도구 | 범위 |
+|---|---|---|---|
+| 1차 | 커밋 전 (로컬) | `.githooks/pre-commit` → gitleaks | 스테이징된 변경 |
+| 2차 | push / PR (CI) | `.github/workflows/security.yml` → gitleaks-action | 커밋 이력 전체 |
+
+클론 후 한 번 실행: `git config core.hooksPath .githooks`
+
 ## 디렉터리
 ```
 docs/        REPORT.md, REPORT.pdf, ai-guidelines.md, diagrams/
