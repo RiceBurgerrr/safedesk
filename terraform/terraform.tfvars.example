@@ -1,0 +1,15 @@
+# cp terraform.tfvars.example terraform.tfvars  후 값 채우기 (terraform.tfvars는 커밋 금지)
+
+# --- 필수 ---
+api_key     = "****"
+secret_key  = "****"
+name_prefix = "****"          # 학번 등
+
+ssh_public_keys = [
+  "ssh-ed25519 AAAA**** user@pc",
+]
+
+# --- 필요할 때만 ---
+# admin_source_cidr   = "10.0.0.10/32"   # VPN SNAT 주소 (강사 공지)
+# bastion_public_port = 2222
+# template_name       = "Ubuntu_24.04"
