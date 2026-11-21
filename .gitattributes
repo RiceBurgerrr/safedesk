@@ -1,0 +1,6 @@
+# 리눅스 VM에서 실행·적용되는 파일은 LF 고정 (CRLF면 shebang·cloud-init 깨짐)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.svg text eol=lf
