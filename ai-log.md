@@ -10,6 +10,8 @@
 |---|---|---|---|---|
 | 01 | 11/20 | VM 구성 산정 | ❌ | 클라우드 한도 오가정 |
 | 02 | 11/21 | Terraform 초안 | ✅ | 수업 레포 패턴 참조 후 작성, fmt·validate 통과 |
+| 03 | 11/21~22 | 첫 배포 실패 원인 진단 | ❌ | 클라이언트 타임아웃으로 오진, 실제는 클라우드 측 배포 실패 |
+| 04 | 11/22 | mon SSH 제한 반영 plan | 🔧 | egress CIDR 의미 오해(영구 drift) + mon 교체 예측 틀림 |
 
 ---
 
@@ -35,5 +37,45 @@
 - **검증 방법**: `terraform init` → `fmt -check -recursive` → `validate` (사용자 PC)
 - **판정**: ✅ 전부 통과 (수정 없음)
 - **남은 검증**: `plan`·`apply` 실제 배포, tflint·Trivy·Checkov 정적분석 — 결과에 따라 이 항목 갱신
-- **근거**: `evidence/terraform/01-validate.png` _(첨부 예정)_
+- **근거**: [evidence/terraform/01-validate.png](evidence/terraform/01-validate.png)
 - **교훈**: 플랫폼 고유 동작은 AI 지식이 아니라 수업 자료·공지를 입력으로 주면 첫 시도에 통과한다
+
+---
+
+## #03 첫 배포 실패 원인을 잘못 진단 (❌)
+
+- **목적**: 첫 `terraform apply` 실패(VM 6대 타임아웃 + egress 방화벽 530)의 원인 파악과 해결책
+- **AI 출력**:
+  - 진단: "공유 클라우드가 느려서 provider 대기 시간(기본 900초)이 먼저 끝났다. VM이 실패한 게 아니라 Terraform이 기다리다 포기한 것"
+  - egress 530: "가상 라우터가 뜨기 전에 규칙을 만들려 한 순서 문제"
+  - 해결책: provider `timeout` 2400초로 상향, egress에 `depends_on` 추가 후 재배포
+- **검증 방법**:
+  1. 콘솔 Events의 서버 시각 대조 — `VM.CREATE` 시작 15:12:33 → Terraform 종료 15:27:33(정확히 900초) → **서버가 16:12:42(정확히 1시간)에 `Error while deploying Vm`** 기록
+  2. 네트워크 상태 확인 — 끝까지 **Allocated**(가상 라우터가 한 번도 정상 기동 안 됨), egress 규칙은 생성·삭제 모두 530
+  3. 다음 날 같은 코드로 시험 배포 — lb 1대 약 1분, 나머지 5대 20초 미만에 성공
+- **판정**: ❌ — "900초 타임아웃"은 맞았지만 **근본 원인 진단이 틀림**. 클라우드도 1시간 뒤 배포에 실패했으므로, 제시한 해결책(대기 시간 상향)으로는 실패를 막을 수 없었다. egress 530도 순서 문제가 아니라 라우터 부재의 결과
+- **조치**:
+  - 원인을 "클라우드 측 가상 라우터 생성 실패(일시 장애) 추정"으로 정정 (docs/incidents/2026-11-21-first-apply.md)
+  - timeout 상향은 **state 누락 방지 목적**으로만 유지 (목적을 주석에 명시)
+  - 재배포 절차 변경: 전체 배포 전에 `-target`으로 1대 시험 배포 → 정상이면 `-parallelism=2`로 나머지
+- **근거**: [03-events-vmcreate.png](evidence/terraform/03-events-vmcreate.png), [04-event-error-detail.png](evidence/terraform/04-event-error-detail.png), [02-console-stuck.png](evidence/terraform/02-console-stuck.png), [사고 기록](docs/incidents/2026-11-21-first-apply.md)
+- **교훈**: AI는 눈앞의 클라이언트 에러 메시지만 보고 그럴듯한 원인을 단정했다. **서버 측 기록(이벤트 시각·자원 상태)과 대조하기 전까지 AI 진단은 가설로 취급**한다. 장애 대응에서 AI는 가설 후보를 빨리 내는 데 쓰고, 확정은 증거로 한다
+
+---
+
+## #04 egress CIDR 의미 오해 + 변경 방식 예측 틀림 (🔧)
+
+- **목적**: mon:22 ufw를 VPN SNAT 주소로 좁히는 코드 수정을 실제 VM에 반영
+- **AI 출력**:
+  1. egress 방화벽 코드 `cidr_list = ["0.0.0.0/0"]` (11/21 작성, 수업 레포와 같은 값)
+  2. 예측: "cloud-init(user_data)이 바뀌어 mon은 **교체(replace)**로 나올 것"
+- **검증 방법**: `terraform plan` 출력을 사람이 읽고 대조
+- **판정**: 🔧 두 가지 모두 실제와 달랐음
+  1. CloudStack egress 규칙의 CIDR은 **목적지가 아니라 출발지(내부망)** — 클라우드가 `192.168.0.0/24`로 바꿔 저장해 **plan마다 영구 차이(drift)** 발생. 목적지 제한도 이 provider로는 불가
+  2. 실제 plan은 mon **제자리 수정(update in-place)**. cloud-init은 첫 부팅에만 실행되므로 그대로 apply했다면 **state는 바뀌었는데 실제 ufw는 그대로**인 불일치가 생겼을 것
+- **조치**:
+  1. `cidr_list = [var.network_cidr]`로 수정 + 의미 주석 → 재plan에서 egress 차이 사라짐 확인
+  2. `terraform apply -replace='cloudstack_instance.vm["mon"]'`로 재생성 → `ufw status`에서 22/tcp ← 10.0.0.10 확인
+  3. docs/network.md에 "egress는 출발지 CIDR, 목적지 제한은 호스트 ufw" 반영 (NTP 후보 D 불가 확정)
+- **근거**: plan 출력(IP 마스킹 후 evidence/terraform/ 첨부 예정), mon `ufw status` 결과
+- **교훈**: `validate` 통과 ≠ 의도대로 동작. **plan을 사람이 읽는 단계**가 AI 코드의 의미 오류를 잡았다. 클라우드 자원 속성의 의미는 이름이 아니라 실제 저장값으로 확인한다
