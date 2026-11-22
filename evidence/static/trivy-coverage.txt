@@ -1,0 +1,5 @@
+Trivy 규칙 커버리지 (provider, status): count
+('AWS', 'PASS') 15
+('Azure', 'PASS') 12
+('Cloudstack', 'PASS') 1
+('Google', 'PASS') 24

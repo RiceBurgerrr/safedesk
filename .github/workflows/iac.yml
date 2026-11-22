@@ -1,0 +1,60 @@
+# Terraform 코드 검사 — push/PR마다 자동 실행
+# 순서: fmt → validate → tflint → Trivy → Checkov
+# plan/apply 는 하지 않는다 (러너는 VPN 밖이라 클라우드에 접근 불가, apply 는 사람이 직접).
+name: iac
+
+on:
+  push:
+    paths: ["terraform/**", ".github/workflows/iac.yml"]
+  pull_request:
+    paths: ["terraform/**", ".github/workflows/iac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: terraform
+
+env:
+  TRIVY_VERSION: "0.76.2"
+  CHECKOV_VERSION: "3.4.6"
+
+jobs:
+  terraform:
+    name: fmt · validate · tflint · trivy · checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform validate
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - uses: terraform-linters/setup-tflint@v4
+
+      - name: tflint
+        run: |
+          tflint --init
+          tflint -f compact
+
+      - name: Trivy (config)
+        run: |
+          curl -sSL -o /tmp/trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          tar xzf /tmp/trivy.tgz -C /tmp trivy
+          /tmp/trivy config --exit-code 1 --severity HIGH,CRITICAL .
+          # 커버리지 기록: 실제로 적용된 CloudStack 규칙 수 확인용
+          /tmp/trivy config --include-non-failures -f json . > /tmp/trivy.json
+          python3 -c "import json,collections as c;d=json.load(open('/tmp/trivy.json'));n=c.Counter((m.get('CauseMetadata',{}).get('Provider') or '?') for r in d.get('Results',[]) for m in r.get('Misconfigurations',[]));print('Trivy rules by provider:',dict(n))"
+
+      - name: Checkov
+        run: |
+          pip install -q "checkov==${CHECKOV_VERSION}"
+          checkov -d . --framework terraform --skip-download --compact
