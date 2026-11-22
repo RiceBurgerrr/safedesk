@@ -1,13 +1,13 @@
 # Terraform 코드 검사 — push/PR마다 자동 실행
-# 순서: fmt → validate → tflint → Trivy → Checkov
+# 순서: fmt → validate → tflint → Trivy → Checkov → Conftest(자체 정책)
 # plan/apply 는 하지 않는다 (러너는 VPN 밖이라 클라우드에 접근 불가, apply 는 사람이 직접).
 name: iac
 
 on:
   push:
-    paths: ["terraform/**", ".github/workflows/iac.yml"]
+    paths: ["terraform/**", "tests/policy/**", ".github/workflows/iac.yml"]
   pull_request:
-    paths: ["terraform/**", ".github/workflows/iac.yml"]
+    paths: ["terraform/**", "tests/policy/**", ".github/workflows/iac.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,10 +20,11 @@ defaults:
 env:
   TRIVY_VERSION: "0.76.2"
   CHECKOV_VERSION: "3.4.6"
+  CONFTEST_VERSION: "0.71.1"
 
 jobs:
   terraform:
-    name: fmt · validate · tflint · trivy · checkov
+    name: fmt · validate · tflint · trivy · checkov · conftest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,3 +59,10 @@ jobs:
         run: |
           pip install -q "checkov==${CHECKOV_VERSION}"
           checkov -d . --framework terraform --skip-download --compact
+
+      - name: Conftest (SafeDesk 정책 P1~P3 + 위반 코드 시험)
+        working-directory: .
+        run: |
+          curl -sSL -o /tmp/conftest.tgz "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          tar xzf /tmp/conftest.tgz -C /tmp conftest
+          PATH=/tmp:$PATH bash tests/policy/run.sh

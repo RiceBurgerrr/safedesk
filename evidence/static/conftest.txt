@@ -1,0 +1,14 @@
+== 실제 코드 (통과 기대)
+
+4 tests, 4 passed, 0 warnings, 0 failures, 0 exceptions
+OK
+== tests/policy/bad/p1_ssh_world.tf (기대: P1 위반 1건)
+FAIL - Combined - main - [P1] 인바운드 방화벽: 포트 2222 가 0.0.0.0/0 에 열려 있음 (서비스 포트 80/443만 전체 허용 가능)
+OK
+== tests/policy/bad/p2_ssh_to_db.tf (기대: P2 위반 1건)
+FAIL - Combined - main - [P2] 포트포워딩: SSH(22)가 bastion(mon)이 아닌 ${cloudstack_instance.vm["db"].id} 로 전달됨
+OK
+== tests/policy/bad/p3_egress_ntp_all.tf (기대: P3 위반 2건)
+FAIL - Combined - main - [P3] egress: 123/udp 는 허용 목록 밖
+FAIL - Combined - main - [P3] egress: 프로토콜 all 는 허용되지 않음 (tcp/udp 허용 목록만)
+OK
