@@ -18,6 +18,9 @@ users:
 package_update: true
 packages:
   - ufw
+  - curl
+  - cron
+  - prometheus-node-exporter
 
 write_files:
   - path: /etc/ssh/sshd_config.d/10-safedesk.conf
@@ -26,6 +29,34 @@ write_files:
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin no
+
+  # 시계 drift 측정 (NTP 미개방 상태에서 실측 → NTP 방식 결정, docs/network.md 4절)
+  # 기준: HTTPS 응답의 Date 헤더(443은 egress 허용). 해상도 1초
+  # 기록: CSV(배포 직후부터 이력 보존) + node_exporter textfile(Prometheus 수집용)
+  - path: /usr/local/bin/clock-offset.sh
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -u
+      REF="https://www.google.com"
+      CSV=/var/log/safedesk/clock-offset.csv
+      PROM=/var/lib/prometheus/node-exporter/clock_offset.prom
+      mkdir -p /var/log/safedesk
+      [ -f "$CSV" ] || echo "local_epoch,ref_epoch,offset_s" > "$CSV"
+      hdr=$(curl -sSI --max-time 10 "$REF" | tr -d '\r' | awk -F': ' 'tolower($1)=="date"{print $2}')
+      now=$(date -u +%s)
+      if [ -z "$hdr" ]; then
+        echo "$now,,ERR" >> "$CSV"
+        exit 0
+      fi
+      ref=$(date -u -d "$hdr" +%s)
+      off=$((now - ref))
+      echo "$now,$ref,$off" >> "$CSV"
+      printf '# HELP safedesk_clock_offset_seconds local clock minus HTTPS Date header\n# TYPE safedesk_clock_offset_seconds gauge\nsafedesk_clock_offset_seconds %s\nsafedesk_clock_offset_last_check_timestamp_seconds %s\n' "$off" "$now" > "$PROM.tmp" && mv "$PROM.tmp" "$PROM"
+  - path: /etc/cron.d/safedesk-clock
+    permissions: "0644"
+    content: |
+      */10 * * * * root /usr/local/bin/clock-offset.sh
 
 runcmd:
   - [ufw, default, deny, incoming]
@@ -36,3 +67,4 @@ runcmd:
   - [ufw, logging, "on"]
   - [ufw, --force, enable]
   - [systemctl, restart, ssh]
+  - [/usr/local/bin/clock-offset.sh]

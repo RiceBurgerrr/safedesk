@@ -35,10 +35,10 @@ locals {
       "allow proto tcp from ${local.ip.mon} to any port 22",
       "allow proto tcp from ${local.ip.mon} to any port 9100,9121",
     ]
-    # mon:22 은 가상 라우터 방화벽(admin_source_cidr)에서 1차로 거른다.
-    # 포트포워딩 후 출발지 IP가 그대로 보이는지 확인되면 여기서도 좁힌다(TODO).
+    # mon:22 — 가상 라우터 방화벽(1차)에 더해 호스트에서도 VPN SNAT 주소로만 허용(2차).
+    # 포트포워딩 후 출발지가 그대로 보이는 것을 확인함(11/22, $SSH_CLIENT = 10.0.0.10).
     mon = concat(
-      ["allow proto tcp from any to any port 22"],
+      ["allow proto tcp from ${var.admin_source_cidr} to any port 22"],
       [for name, addr in local.ip : "allow proto tcp from ${addr} to any port 3100" if name != "mon"],
     )
   }

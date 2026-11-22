@@ -7,6 +7,7 @@
 ## 5. 워크플로 (요청 흐름 · 배포 흐름 · 시나리오 대응 흐름)
 ## 6. 네트워크·접근 제어 (포트·방화벽 표)
 ## 7. Terraform 구성과 재현 (destroy → apply)
+<!-- 소재: docs/incidents/2026-11-21-first-apply.md (첫 apply 실패·state 누락·정리) -->
 ## 8. 정적 분석 · Policy as Code · CI
 ## 9. 측정 결과 (부하·병목, failover, SLI/SLO, 백업·RPO/RTO)
 ## 10. 시나리오 S4 — 시크릿 유출·비정상 egress

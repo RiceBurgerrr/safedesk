@@ -3,6 +3,8 @@
 
 # provider 0.5.0 에서 cloudstack_network 의 source NAT IP 가 null 로 오는 버그 우회:
 # 자동 할당된 Source NAT 공인 IP 를 data source 로 조회 (교수님 레포 w3 패턴)
+# 알려진 동작: VM 에 변경이 있으면 이 조회가 apply 시점으로 미뤄져 IP 가 "known after apply"가 되고,
+# 이를 참조하는 port_forward·firewall 이 교체(-/+)로 잡힌다. 같은 IP 로 수 초 내 재생성되므로 감수.
 data "cloudstack_ipaddress" "source_nat" {
   filter {
     name  = "zone_name"
@@ -66,14 +68,21 @@ resource "cloudstack_firewall" "ingress" {
 resource "cloudstack_egress_firewall" "this" {
   network_id = cloudstack_network.main.id
 
+  # egress 규칙은 가상 라우터에 적용된다. 라우터는 첫 VM 배치 때 생성되므로
+  # 네트워크만 있고 라우터가 뜨는 중일 때 만들면 "Failed to create firewall rule"(530)이 났다(11/21).
+  depends_on = [cloudstack_instance.vm]
+
+  # CloudStack egress 규칙의 cidr_list 는 "목적지"가 아니라 "출발지(내부망)"다.
+  # 0.0.0.0/0 으로 쓰면 클라우드가 네트워크 대역으로 바꿔 저장해 plan 마다 차이가 났다(11/22).
+  # 목적지는 이 provider 로 제한할 수 없다 → 목적지 제한은 호스트 ufw 에서 한다(S4 개선안).
   rule {
-    cidr_list = ["0.0.0.0/0"]
+    cidr_list = [var.network_cidr]
     protocol  = "tcp"
     ports     = ["80", "443"]
   }
 
   rule {
-    cidr_list = ["0.0.0.0/0"]
+    cidr_list = [var.network_cidr]
     protocol  = "udp"
     ports     = ["53"]
   }

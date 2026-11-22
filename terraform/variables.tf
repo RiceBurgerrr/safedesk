@@ -19,6 +19,12 @@ variable "secret_key" {
   sensitive   = true
 }
 
+variable "async_timeout" {
+  description = "CloudStack 비동기 작업 대기 시간(초). 기본 900초로는 공유 환경에서 VM 생성이 타임아웃났다"
+  type        = number
+  default     = 2400
+}
+
 variable "name_prefix" {
   description = "자원 이름 접두사(학번 등). VM 이름은 <역할>-<name_prefix>"
   type        = string
