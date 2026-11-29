@@ -23,12 +23,15 @@
 |---|---|
 | 실제 환경 값과 대조 (콘솔 한도 화면) | #01 |
 | `fmt` · `validate` | #02 (통과) |
+| **템플릿을 직접 렌더링해 YAML·결과 파일 검사** (validate가 못 보는 영역) | #05 |
+| 실제 실행 결과 | #06 |
+| **CI 파이프라인** (push 시 자동 fmt 검사) | #07 |
 | **plan을 사람이 읽기** | #04 |
 | **서버 측 기록 대조** (콘솔 이벤트 시각·자원 상태) + 다음 날 재현 | #03 |
 | 정적분석 커버리지 확인 (도구가 실제로 몇 개 규칙을 적용했는지) | docs/static-analysis.md 3절 |
 | 일부러 어긴 코드로 정책 시험 | tests/policy/ |
 
-**통계** (11/22 기준): 4건 — ✅ 1 · 🔧 1 · ❌ 2
+**통계** (11/29 기준): 7건 — ✅ 1 · 🔧 4 · ❌ 2
 
 ## 요약
 
@@ -38,6 +41,9 @@
 | 02 | 11/21 | Terraform 초안 | ✅ | 수업 레포 패턴 참조 후 작성, fmt·validate 통과 |
 | 03 | 11/21~22 | 첫 배포 실패 원인 진단 | ❌ | 클라이언트 타임아웃으로 오진, 실제는 클라우드 측 배포 실패 |
 | 04 | 11/22 | mon SSH 제한 반영 plan | 🔧 | egress CIDR 의미 오해(영구 drift) + mon 교체 예측 틀림 |
+| 05 | 11/29 | NTP용 cloud-init 템플릿 | 🔧 | 설정 파일 작성 순서 버그 — 배포 전 렌더링 검증으로 발견 |
+| 06 | 11/29 | bastion 경유 수집 명령 | 🔧 | `-i` 키가 ProxyJump 경유지에 적용 안 됨 → 실행 실패 |
+| 07 | 11/29 | NTP·bastion Terraform 수정 | 🔧 | fmt 미준수로 커밋 → CI(iac)가 차단 |
 
 ---
 
@@ -105,3 +111,41 @@
   3. docs/network.md에 "egress는 출발지 CIDR, 목적지 제한은 호스트 ufw" 반영 (NTP 후보 D 불가 확정)
 - **근거**: [05-plan-mon-inplace-egress-drift.txt](evidence/terraform/05-plan-mon-inplace-egress-drift.txt) (수정 전: egress `192.168.0.0/24 → 0.0.0.0/0` 차이, mon `update in-place`), [06-plan-mon-replace.txt](evidence/terraform/06-plan-mon-replace.txt) (수정 후: egress 차이 없음, mon `replaced, as requested`) — 공인 IP 마스킹. 재생성 후 mon `ufw status`: `22/tcp ALLOW IN 10.0.0.10`
 - **교훈**: `validate` 통과 ≠ 의도대로 동작. **plan을 사람이 읽는 단계**가 AI 코드의 의미 오류를 잡았다. 클라우드 자원 속성의 의미는 이름이 아니라 실제 저장값으로 확인한다
+
+---
+
+## #05 chrony 설정 파일 작성 순서 버그 (🔧)
+
+- **목적**: NTP A안(mon만 외부 NTP, 나머지는 mon과 동기화)을 cloud-init 템플릿에 반영
+- **AI 출력**: `write_files`로 `/etc/chrony/chrony.conf` 작성 + `packages`에 `chrony` 추가
+- **검증 방법**: `terraform validate`는 템플릿 내용을 검사하지 않으므로, 템플릿을 Terraform과 같은 규칙으로 **직접 렌더링**해 YAML 파싱·결과 파일 내용 확인 (mon=서버, web01=클라이언트)
+- **판정**: 🔧 — YAML·설정 내용은 정상이었지만, 렌더링 결과를 보다가 **cloud-init이 write_files를 패키지 설치보다 먼저 실행**한다는 점을 놓친 것을 발견. 설정 파일이 먼저 생기고 chrony 패키지가 나중에 설치되면 패키지 기본 설정(외부 pool)과 충돌해 어느 쪽이 남을지 보장되지 않음 → 기본 설정이 남으면 클라이언트 VM이 외부 NTP로 나가려다 ufw에 막혀 **조용히 동기화 실패**
+- **조치**: 해당 파일에 `defer: true` (패키지 설치 후 작성) + 이유 주석
+- **근거**: `terraform/templates/base.cloudinit.tftpl` 커밋 이력, 배포 후 `chronyc sources`로 확인 예정
+- **교훈**: validate 통과는 문법만 보장한다. 설정이 "언제, 어떤 순서로" 적용되는지는 렌더링 결과와 실행 단계를 따라가 봐야 보인다
+
+---
+
+## #06 bastion 경유 파일 수집 명령 실패 (🔧)
+
+- **목적**: 7일치 drift 기록(VM 6대)을 사용자 PC로 수집
+- **AI 출력**: `scp -i ~/.ssh/safedesk -o ProxyJump=ubuntu@<공인IP>:2222 ubuntu@<내부IP>:...` 반복문
+- **검증 방법**: 사용자가 실제 실행
+- **판정**: 🔧 — mon은 받아졌지만 내부 5대는 `Permission denied (publickey)`. `-i`로 준 키는 최종 목적지에만 쓰이고 **ProxyJump 경유지 접속에는 넘어가지 않음**. AI가 "agent가 필요할 수 있다"고만 언급하고 명령 자체는 고치지 않았음
+- **조치**: `ssh-agent`에 키 등록 또는 `~/.ssh/config`에 `sd-bastion` / `sd-<역할>` 별칭 + `ProxyJump` 등록 → `scp sd-db:...` 형태로 수집 성공
+- **근거**: 사용자 터미널 출력(11/29), `evidence/ntp/*.csv` 수집 결과
+- **교훈**: "~일 수도 있다"는 단서를 붙인 명령은 결국 실패한다. 알고 있는 함정은 처음부터 명령에 반영해서 준다
+
+---
+
+## #07 Terraform fmt 미준수 코드가 커밋됨 → CI가 차단 (🔧)
+
+- **목적**: NTP A안·bastion 분리 반영 (variables.tf, roles.tf 수정)
+- **AI 출력**: 수정한 HCL — `=` 정렬 등 공식 포맷 미준수. AI 환경에서는 Terraform 실행 불가라 fmt를 돌리지 못했고, 사용자에게 `validate`·`plan`만 요청함
+- **검증 방법**: GitHub Actions `iac.yml`의 `terraform fmt -check -recursive` 단계 (push 시 자동)
+- **판정**: 🔧 — `roles.tf`, `variables.tf` fmt 위반으로 CI 실패, 이후 단계(validate·tflint·Trivy·Checkov·Conftest) 모두 스킵
+- **조치**:
+  1. 사용자 PC에서 `terraform fmt -recursive` 후 재커밋
+  2. **재발 방지**: pre-commit 훅에 Terraform fmt 검사 추가 — .tf 파일이 스테이징되면 커밋 전에 차단 (CI보다 앞단에서)
+- **근거**: Actions `iac` 실패 로그(11/29), `.githooks/pre-commit` 변경 이력
+- **교훈**: AI가 실행할 수 없는 검사는 "사람에게 무엇을 돌려달라고 할지"까지 빠짐없이 넘겨야 한다. 그리고 그 누락을 CI가 잡았다 — **파이프라인이 사람과 AI 둘 다의 실수를 막는 안전망**으로 동작한 사례

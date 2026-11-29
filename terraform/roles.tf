@@ -64,8 +64,8 @@ locals {
 
   user_data = {
     for name, vm in var.vms : name => templatefile("${path.module}/templates/base.cloudinit.tftpl", {
-      hostname  = name
-      ssh_keys  = var.ssh_public_keys
+      hostname      = name
+      ssh_keys      = var.ssh_public_keys
       ufw_rules     = local.ufw_rules[name]
       ufw_out_rules = local.ufw_out_rules[name]
       ntp_server    = name == "mon"

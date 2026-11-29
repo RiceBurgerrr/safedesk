@@ -115,11 +115,11 @@ variable "vms" {
   default = {
     bastion = { ip = "192.168.0.5", size = "Small" }
     lb      = { ip = "192.168.0.10", size = "Small" }
-    web01 = { ip = "192.168.0.21", size = "Small" }
-    web02 = { ip = "192.168.0.22", size = "Small" }
-    cache = { ip = "192.168.0.31", size = "Small" }
-    db    = { ip = "192.168.0.41", size = "Medium" }
-    mon   = { ip = "192.168.0.51", size = "Medium" }
+    web01   = { ip = "192.168.0.21", size = "Small" }
+    web02   = { ip = "192.168.0.22", size = "Small" }
+    cache   = { ip = "192.168.0.31", size = "Small" }
+    db      = { ip = "192.168.0.41", size = "Medium" }
+    mon     = { ip = "192.168.0.51", size = "Medium" }
   }
 
   validation {

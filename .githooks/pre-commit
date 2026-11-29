@@ -1,6 +1,8 @@
 #!/bin/sh
-# SafeDesk pre-commit: 스테이징된 변경에서 시크릿 탐지 시 커밋 차단
-# 1차 방어(로컬). 2차 방어는 .github/workflows/security.yml (push 시 이력 전체 스캔)
+# SafeDesk pre-commit
+#   1) 스테이징된 변경에서 시크릿 탐지 시 커밋 차단 (gitleaks)
+#   2) Terraform 파일이 스테이징돼 있으면 fmt 검사 (11/29 CI에서 fmt 실패 → 로컬에서 먼저 잡기)
+# 2차 방어는 .github/workflows/ (security.yml: 이력 전체 gitleaks, iac.yml: fmt·validate·정적분석·정책)
 # 설치: git config core.hooksPath .githooks
 
 if ! command -v gitleaks >/dev/null 2>&1; then
@@ -20,4 +22,18 @@ if [ $rc -ne 0 ]; then
   echo "[pre-commit] 시크릿 의심 항목 발견 → 커밋 차단. 값 제거 후 다시 커밋할 것" >&2
   echo "             (S4 더미 값은 SAFEDESK_DUMMY_ 접두사 사용)" >&2
 fi
-exit $rc
+[ $rc -ne 0 ] && exit $rc
+
+# --- Terraform fmt ---
+if git diff --cached --name-only --diff-filter=ACM | grep -qE '^terraform/.*\.tf$'; then
+  if command -v terraform >/dev/null 2>&1; then
+    if ! terraform -chdir=terraform fmt -check -recursive >/dev/null; then
+      echo "[pre-commit] terraform fmt 위반 → 커밋 차단. 실행: terraform -chdir=terraform fmt -recursive" >&2
+      terraform -chdir=terraform fmt -check -recursive >&2
+      exit 1
+    fi
+  else
+    echo "[pre-commit] terraform 없음 — fmt 검사 생략 (CI iac.yml에서 검사)" >&2
+  fi
+fi
+exit 0
