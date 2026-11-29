@@ -1,8 +1,34 @@
 # AI 활용 기록
 
-- 지침: [docs/ai-guidelines.md](docs/ai-guidelines.md) (첫 커밋에 포함)
+- 지침: [docs/ai-guidelines.md](docs/ai-guidelines.md) (AI 사용 전에 작성, 첫 커밋에 포함) · 에이전트 규칙: [CLAUDE.md](CLAUDE.md)
 - 형식: 목적 / AI 출력 / 검증 방법 / 판정 / 조치 / 근거 / 교훈
 - 판정: ✅ 그대로 사용 · 🔧 수정 후 사용 · ❌ 틀림(폐기·재설계)
+- 원칙: **AI가 틀린 사례는 실제로 발생한 것만** 기록한다
+
+## 활용 범위와 방법
+
+**도구**: Claude (claude.ai 프로젝트 + 사용자 PC 폴더에 연결된 에이전트 기능)
+
+| 구분 | AI(Claude)가 한 일 | 사람이 한 일 |
+|---|---|---|
+| 설계·문서 | 요구사항·네트워크 표·워크플로 도식·사고 기록·보고서 **초안** | 우선순위·SLO·보안 결정 확정, 초안 검토 |
+| 코드 | Terraform, cloud-init, CI 워크플로, Conftest 정책, pre-commit 훅 **초안** | 실행·결과 확인, 커밋 |
+| 검증 실행 | tflint·Trivy·Checkov·Conftest를 사용자 PC의 리눅스 환경에서 실행·결과 기록 | `terraform init/validate/plan/apply`(VPN·자격증명 필요), plan 검토 후 승인 |
+| 장애 대응 | 에러 해석, 원인 **가설** 제시, 시각 대조 | 콘솔·서버 이벤트 확인, 캡처, 최종 판단 |
+| 하지 않은 일 | apply/destroy 실행, 측정값 생성, 키·tfvars 열람 | — |
+
+**검증 방법** (AI 출력 → 반영 전 거친 단계)
+
+| 방법 | 잡아낸 사례 |
+|---|---|
+| 실제 환경 값과 대조 (콘솔 한도 화면) | #01 |
+| `fmt` · `validate` | #02 (통과) |
+| **plan을 사람이 읽기** | #04 |
+| **서버 측 기록 대조** (콘솔 이벤트 시각·자원 상태) + 다음 날 재현 | #03 |
+| 정적분석 커버리지 확인 (도구가 실제로 몇 개 규칙을 적용했는지) | docs/static-analysis.md 3절 |
+| 일부러 어긴 코드로 정책 시험 | tests/policy/ |
+
+**통계** (11/22 기준): 4건 — ✅ 1 · 🔧 1 · ❌ 2
 
 ## 요약
 
@@ -36,7 +62,7 @@
 - **AI 출력**: `terraform/` (플랫폼 무관 roles.tf·variables.tf + CloudStack 전용 cs_*.tf)
 - **검증 방법**: `terraform init` → `fmt -check -recursive` → `validate` (사용자 PC)
 - **판정**: ✅ 전부 통과 (수정 없음)
-- **남은 검증**: `plan`·`apply` 실제 배포, tflint·Trivy·Checkov 정적분석 — 결과에 따라 이 항목 갱신
+- **이후 검증 결과** (11/22): 실제 배포 성공(첫 배포 실패는 클라우드 측 원인 → #03), tflint·Trivy·Checkov·Conftest 통과(docs/static-analysis.md). 단 plan 단계에서 egress CIDR 의미 오류가 발견됨 → #04. **validate 통과가 의미까지 보장하지는 않았다**
 - **근거**: [evidence/terraform/01-validate.png](evidence/terraform/01-validate.png)
 - **교훈**: 플랫폼 고유 동작은 AI 지식이 아니라 수업 자료·공지를 입력으로 주면 첫 시도에 통과한다
 
@@ -77,5 +103,5 @@
   1. `cidr_list = [var.network_cidr]`로 수정 + 의미 주석 → 재plan에서 egress 차이 사라짐 확인
   2. `terraform apply -replace='cloudstack_instance.vm["mon"]'`로 재생성 → `ufw status`에서 22/tcp ← 10.0.0.10 확인
   3. docs/network.md에 "egress는 출발지 CIDR, 목적지 제한은 호스트 ufw" 반영 (NTP 후보 D 불가 확정)
-- **근거**: plan 출력(IP 마스킹 후 evidence/terraform/ 첨부 예정), mon `ufw status` 결과
+- **근거**: [05-plan-mon-inplace-egress-drift.txt](evidence/terraform/05-plan-mon-inplace-egress-drift.txt) (수정 전: egress `192.168.0.0/24 → 0.0.0.0/0` 차이, mon `update in-place`), [06-plan-mon-replace.txt](evidence/terraform/06-plan-mon-replace.txt) (수정 후: egress 차이 없음, mon `replaced, as requested`) — 공인 IP 마스킹. 재생성 후 mon `ufw status`: `22/tcp ALLOW IN 10.0.0.10`
 - **교훈**: `validate` 통과 ≠ 의도대로 동작. **plan을 사람이 읽는 단계**가 AI 코드의 의미 오류를 잡았다. 클라우드 자원 속성의 의미는 이름이 아니라 실제 저장값으로 확인한다

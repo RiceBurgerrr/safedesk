@@ -1,0 +1,166 @@
+# terraform plan 출력 (11/22) — 공인 IP 마스킹
+
+  # data.cloudstack_ipaddress.source_nat will be read during apply
+  # (depends on a resource or a module with changes pending)
+ <= data "cloudstack_ipaddress" "source_nat" {
+      + id            = (known after apply)
+      + ip_address    = (known after apply)
+      + is_portable   = (known after apply)
+      + is_source_nat = (known after apply)
+      + network_id    = (known after apply)
+      + project       = (known after apply)
+      + tags          = (known after apply)
+      + vpc_id        = (known after apply)
+      + zone_name     = (known after apply)
+
+      + filter {
+          + name  = "is_source_nat"
+          + value = "true"
+        }
+      + filter {
+          + name  = "zone_name"
+          + value = "DKU"
+        }
+    }
+
+  # cloudstack_firewall.ingress must be replaced
+-/+ resource "cloudstack_firewall" "ingress" {
+      ~ id            = "8ded458b-150f-4a21-8d47-57281f772f00" -> (known after apply)
+      ~ ip_address_id = "8ded458b-150f-4a21-8d47-57281f772f00" -> (known after apply) # forces replacement
+        # (2 unchanged attributes hidden)
+
+      - rule {
+          - cidr_list = [
+              - "0.0.0.0/0",
+            ] -> null
+          - icmp_code = 0 -> null
+          - icmp_type = 0 -> null
+          - ports     = [
+              - "443",
+              - "80",
+            ] -> null
+          - protocol  = "tcp" -> null
+          - uuids     = {
+              - "443" = "7b5122f9-9d9a-4a00-8192-c3927ed6b2dd"
+              - "80"  = "77a958d3-e9e4-47e2-af78-bf0947dffcf3"
+            } -> null
+        }
+      - rule {
+          - cidr_list = [
+              - "10.0.0.10/32",
+            ] -> null
+          - icmp_code = 0 -> null
+          - icmp_type = 0 -> null
+          - ports     = [
+              - "2222",
+            ] -> null
+          - protocol  = "tcp" -> null
+          - uuids     = {
+              - "2222" = "39ca861f-eb62-4bb7-8650-beea0f932e76"
+            } -> null
+        }
+      + rule {
+          + cidr_list = [
+              + "0.0.0.0/0",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "443",
+              + "80",
+            ]
+          + protocol  = "tcp"
+          + uuids     = (known after apply)
+        }
+      + rule {
+          + cidr_list = [
+              + "10.0.0.10/32",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "2222",
+            ]
+          + protocol  = "tcp"
+          + uuids     = (known after apply)
+        }
+    }
+
+  # cloudstack_instance.vm["mon"] will be replaced, as requested
+-/+ resource "cloudstack_instance" "vm" {
+      + group            = (known after apply)
+      ~ id               = "9817e93b-9992-4005-898d-7a61a6ead79b" -> (known after apply)
+        name             = "mon-<학번>"
+      + project          = (known after apply)
+      ~ tags             = {} -> (known after apply)
+      ~ user_data        = "8dd1c0ccc8e3bbe6f8a4ee8ad9103a4f90b89a8f" -> "51b01c89baf41f73479d7be30c46c06e2d65f7d3"
+        # (10 unchanged attributes hidden)
+    }
+
+  # cloudstack_port_forward.this must be replaced
+-/+ resource "cloudstack_port_forward" "this" {
+      ~ id            = "8ded458b-150f-4a21-8d47-57281f772f00" -> (known after apply)
+      ~ ip_address_id = "8ded458b-150f-4a21-8d47-57281f772f00" -> (known after apply) # forces replacement
+        # (1 unchanged attribute hidden)
+
+      - forward {
+          - private_port       = 22 -> null
+          - protocol           = "tcp" -> null
+          - public_port        = 2222 -> null
+          - uuid               = "ed8e8492-e76c-4599-8a48-2e06f359a452" -> null
+          - virtual_machine_id = "9817e93b-9992-4005-898d-7a61a6ead79b" -> null
+            # (1 unchanged attribute hidden)
+        }
+      - forward {
+          - private_port       = 443 -> null
+          - protocol           = "tcp" -> null
+          - public_port        = 443 -> null
+          - uuid               = "61250a3f-e2f5-4984-bd45-cc4728872762" -> null
+          - virtual_machine_id = "ef6f830f-df1f-40c0-86a4-cfc84883a1aa" -> null
+            # (1 unchanged attribute hidden)
+        }
+      - forward {
+          - private_port       = 80 -> null
+          - protocol           = "tcp" -> null
+          - public_port        = 80 -> null
+          - uuid               = "f3b6a9a7-06b3-403f-aac6-358f6bf03e74" -> null
+          - virtual_machine_id = "ef6f830f-df1f-40c0-86a4-cfc84883a1aa" -> null
+            # (1 unchanged attribute hidden)
+        }
+      + forward {
+          + private_port       = 22
+          + protocol           = "tcp"
+          + public_port        = 2222
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+            # (1 unchanged attribute hidden)
+        }
+      + forward {
+          + private_port       = 443
+          + protocol           = "tcp"
+          + public_port        = 443
+          + uuid               = (known after apply)
+          + virtual_machine_id = "ef6f830f-df1f-40c0-86a4-cfc84883a1aa"
+            # (1 unchanged attribute hidden)
+        }
+      + forward {
+          + private_port       = 80
+          + protocol           = "tcp"
+          + public_port        = 80
+          + uuid               = (known after apply)
+          + virtual_machine_id = "ef6f830f-df1f-40c0-86a4-cfc84883a1aa"
+            # (1 unchanged attribute hidden)
+        }
+    }
+
+Plan: 3 to add, 0 to change, 3 to destroy.
+
+Changes to Outputs:
+  ~ public_ip               = "10.0.1.***" -> (known after apply)
+  ~ service_url             = "https://10.0.1.***" -> (known after apply)
+  ~ ssh_bastion             = "ssh -p 2222 ubuntu@10.0.1.***" -> (known after apply)
+  ~ ssh_via_bastion_example = "ssh -J ubuntu@10.0.1.***:2222 ubuntu@192.168.0.41" -> (known after apply)
+
+Do you want to perform these actions?
+  Terraform will perform the actions described above.
+  Only 'yes' will be accepted to approve.
