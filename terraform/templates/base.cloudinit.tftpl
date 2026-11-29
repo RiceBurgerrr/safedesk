@@ -21,6 +21,7 @@ packages:
   - curl
   - cron
   - prometheus-node-exporter
+  - chrony
 
 write_files:
   - path: /etc/ssh/sshd_config.d/10-safedesk.conf
@@ -29,6 +30,26 @@ write_files:
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin no
+
+  # NTP — 외부 동기화는 mon만, 나머지는 mon을 시간 서버로 (docs/network.md 5절 A안)
+  # defer: 패키지 설치 후에 쓴다. 먼저 쓰면 chrony 패키지의 기본 설정(외부 pool)과 충돌해
+  #        어느 쪽이 남을지 보장되지 않음 → 외부 pool이 남으면 ufw에 막혀 동기화 실패
+  - path: /etc/chrony/chrony.conf
+    permissions: "0644"
+    defer: true
+    content: |
+%{ if ntp_server ~}
+      pool ntp.ubuntu.com iburst maxsources 4
+      pool 2.ubuntu.pool.ntp.org iburst maxsources 2
+      # 내부망에 시간 제공. 외부가 끊겨도 내부 VM끼리는 같은 시각을 유지
+      allow ${network_cidr}
+      local stratum 10
+%{ else ~}
+      server ${ntp_upstream} iburst
+%{ endif ~}
+      makestep 1 3
+      driftfile /var/lib/chrony/chrony.drift
+      rtcsync
 
   # 시계 drift 측정 (NTP 미개방 상태에서 실측 → NTP 방식 결정, docs/network.md 4절)
   # 기준: HTTPS 응답의 Date 헤더(443은 egress 허용). 해상도 1초
@@ -64,7 +85,11 @@ runcmd:
 %{ for r in ufw_rules ~}
   - "ufw ${r}"
 %{ endfor ~}
+%{ for r in ufw_out_rules ~}
+  - "ufw ${r}"
+%{ endfor ~}
   - [ufw, logging, "on"]
   - [ufw, --force, enable]
   - [systemctl, restart, ssh]
+  - [systemctl, restart, chrony]
   - [/usr/local/bin/clock-offset.sh]

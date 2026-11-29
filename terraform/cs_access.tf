@@ -19,7 +19,7 @@ data "cloudstack_ipaddress" "source_nat" {
   depends_on = [cloudstack_instance.vm]
 }
 
-# E1·E2: 서비스 → lb,  E3: 관리 SSH → mon(bastion)
+# E1·E2: 서비스 → lb,  E3: 관리 SSH → bastion
 resource "cloudstack_port_forward" "this" {
   ip_address_id = data.cloudstack_ipaddress.source_nat.id
 
@@ -41,7 +41,7 @@ resource "cloudstack_port_forward" "this" {
     protocol           = "tcp"
     private_port       = 22
     public_port        = var.bastion_public_port
-    virtual_machine_id = cloudstack_instance.vm["mon"].id
+    virtual_machine_id = cloudstack_instance.vm["bastion"].id
   }
 }
 
@@ -63,8 +63,9 @@ resource "cloudstack_firewall" "ingress" {
   }
 }
 
-# O1·O2: DNS, 패키지 설치만 허용
-# NTP(123/udp)는 의도적으로 넣지 않음 — 시계 drift 실측 후 결정 (docs/network.md 4절)
+# O1·O2: DNS, 패키지 설치 / O3: NTP
+# NTP(123/udp): 7일 drift 실측 후 A안으로 허용(11/29, docs/network.md 5절).
+#   이 규칙은 네트워크 전체에 적용되므로, mon 외 VM은 호스트 ufw outgoing에서 외부 123을 막는다(roles.tf)
 resource "cloudstack_egress_firewall" "this" {
   network_id = cloudstack_network.main.id
 
@@ -84,6 +85,6 @@ resource "cloudstack_egress_firewall" "this" {
   rule {
     cidr_list = [var.network_cidr]
     protocol  = "udp"
-    ports     = ["53"]
+    ports     = ["53", "123"]
   }
 }

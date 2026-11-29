@@ -16,6 +16,6 @@ expect() {  # $1=파일 $2=기대 정책 태그 $3=기대 위반 수
 }
 expect tests/policy/bad/p1_ssh_world.tf      P1 1
 expect tests/policy/bad/p2_ssh_to_db.tf      P2 1
-expect tests/policy/bad/p3_egress_ntp_all.tf P3 2
+expect tests/policy/bad/p3_egress_smtp_all.tf P3 2
 
 exit $fail

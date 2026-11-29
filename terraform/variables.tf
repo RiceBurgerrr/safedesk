@@ -106,14 +106,15 @@ variable "ssh_public_keys" {
 # VM 정의 — 플랫폼과 무관한 값 (홈랩 이전 시 그대로 재사용)
 # ---------------------------------------------------------------------------
 variable "vms" {
-  description = "역할별 VM. key는 역할 이름(lb/web01/web02/db/cache/mon 필수), size는 Small/Medium 등 오퍼링 이름"
+  description = "역할별 VM. key는 역할 이름(bastion/lb/web01/web02/db/cache/mon 필수), size는 Small/Medium 오퍼링 이름"
   type = map(object({
     ip   = string
     size = string
   }))
 
   default = {
-    lb    = { ip = "192.168.0.10", size = "Small" }
+    bastion = { ip = "192.168.0.5", size = "Small" }
+    lb      = { ip = "192.168.0.10", size = "Small" }
     web01 = { ip = "192.168.0.21", size = "Small" }
     web02 = { ip = "192.168.0.22", size = "Small" }
     cache = { ip = "192.168.0.31", size = "Small" }
@@ -122,12 +123,19 @@ variable "vms" {
   }
 
   validation {
-    condition     = alltrue([for r in ["lb", "web01", "web02", "db", "cache", "mon"] : contains(keys(var.vms), r)])
-    error_message = "vms에는 lb, web01, web02, db, cache, mon이 모두 있어야 한다 (방화벽 규칙이 이 이름을 참조)."
+    condition     = alltrue([for r in ["bastion", "lb", "web01", "web02", "db", "cache", "mon"] : contains(keys(var.vms), r)])
+    error_message = "vms에는 bastion, lb, web01, web02, db, cache, mon이 모두 있어야 한다 (방화벽 규칙이 이 이름을 참조)."
   }
 
   validation {
     condition     = alltrue([for v in var.vms : contains(["Small", "Medium"], v.size)])
-    error_message = "계정 한도(8 vCPU/16GB) 때문에 size는 Small 또는 Medium만 허용한다."
+    error_message = "size는 Small(1vCPU/2GB) 또는 Medium(2vCPU/4GB)만 허용한다."
+  }
+
+  # 계정 한도: 11/24 2배 증설 후 vCPU 16 / 메모리 32GB / 인스턴스 16 (evidence/infra/01-quota-doubled.png)
+  # ai-log #01(한도 초과 설계) 재발 방지 — plan 단계에서 막는다
+  validation {
+    condition     = sum([for v in var.vms : lookup({ Small = 1, Medium = 2 }, v.size, 99)]) <= 16 && length(var.vms) <= 16
+    error_message = "VM 구성이 계정 한도(vCPU 16, 인스턴스 16)를 넘는다."
   }
 }

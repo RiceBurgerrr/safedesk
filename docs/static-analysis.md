@@ -37,8 +37,8 @@
 | # | 정책 | 근거 요구사항 |
 |---|---|---|
 | P1 | 관리 포트(22·2222 등 80/443 외)는 `0.0.0.0/0`에 열지 않는다 | SSH는 VPN SNAT 주소에서만 |
-| P2 | SSH 포트포워딩(private 22)은 bastion(mon)으로만 | 관리 경로 단일화 |
-| P3 | egress는 허용 목록(53/udp, 80·443/tcp)만, `all` 프로토콜 금지 | egress 최소화, NTP 보류 결정 |
+| P2 | SSH 포트포워딩(private 22)은 bastion으로만 (11/29 mon에서 분리) | 관리 경로 단일화 |
+| P3 | egress는 허용 목록(53·123/udp, 80·443/tcp)만, `all` 프로토콜 금지 | egress 최소화 (123은 11/29 drift 실측 후 추가) |
 
 각 정책은 **일부러 규칙을 어긴 코드로 실제로 걸러지는지** 시험했다 (안내서 권장 방식) — `tests/policy/run.sh`, 결과 `evidence/static/conftest.txt`
 
@@ -47,7 +47,7 @@
 | 실제 코드 `terraform/*.tf` | 통과 | ✅ 4 tests, 4 passed |
 | `bad/p1_ssh_world.tf` — 관리 SSH 2222를 변수로 0.0.0.0/0에 개방 | P1 1건 | ✅ 차단 |
 | `bad/p2_ssh_to_db.tf` — SSH 포워딩을 db로 | P2 1건 | ✅ 차단 |
-| `bad/p3_egress_ntp_all.tf` — NTP 123/udp + protocol all | P3 2건 | ✅ 둘 다 차단 |
+| `bad/p3_egress_smtp_all.tf` — SMTP 25/tcp + protocol all (11/29 이전엔 NTP 123을 위반 예시로 사용) | P3 2건 | ✅ 둘 다 차단 |
 
 **설계 포인트**
 - `--combine`으로 모든 .tf를 합쳐 검사 → `var.X`로 숨긴 값도 `variables.tf` 기본값으로 해석 (P1 위반 예시가 변수 경유)

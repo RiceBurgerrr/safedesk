@@ -62,24 +62,25 @@ deny contains msg if {
 }
 
 # ---------------------------------------------------------------------------
-# P2. SSH(사설 22) 포트포워딩은 bastion(mon)으로만
-#     근거: 관리 접근 경로 단일화, 다른 호스트 22번은 mon에서만
+# P2. SSH(사설 22) 포트포워딩은 bastion으로만
+#     근거: 관리 접근 경로 단일화, 다른 호스트 22번은 bastion에서만 (11/29 bastion을 mon에서 분리)
 # ---------------------------------------------------------------------------
 deny contains msg if {
 	some b in blocks("cloudstack_port_forward")
 	some fwd in b.forward
 	to_number(fwd.private_port) == 22
-	not contains(fwd.virtual_machine_id, `vm["mon"]`)
-	msg := sprintf("[P2] 포트포워딩: SSH(22)가 bastion(mon)이 아닌 %v 로 전달됨", [fwd.virtual_machine_id])
+	not contains(fwd.virtual_machine_id, `vm["bastion"]`)
+	msg := sprintf("[P2] 포트포워딩: SSH(22)가 bastion이 아닌 %v 로 전달됨", [fwd.virtual_machine_id])
 }
 
 # ---------------------------------------------------------------------------
-# P3. egress는 허용 목록만: tcp 80·443, udp 53
-#     근거: egress 최소화, NTP(123/udp)는 drift 실측 전까지 보류 (docs/network.md 4절)
+# P3. egress는 허용 목록만: tcp 80·443, udp 53·123
+#     근거: egress 최소화. NTP(123/udp)는 7일 drift 실측 후 허용(11/29, docs/network.md 5절)
+#     — 허용 목록 변경은 근거 문서와 함께 이 파일을 고쳐야만 가능(정책 변경 이력이 git에 남음)
 # ---------------------------------------------------------------------------
 egress_allow := {
 	"tcp": {"80", "443"},
-	"udp": {"53"},
+	"udp": {"53", "123"},
 }
 
 deny contains msg if {

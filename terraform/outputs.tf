@@ -14,7 +14,7 @@ output "service_url" {
 }
 
 output "ssh_bastion" {
-  description = "bastion(mon) 접속 명령"
+  description = "bastion 접속 명령"
   value       = "ssh -p ${var.bastion_public_port} ubuntu@${data.cloudstack_ipaddress.source_nat.ip_address}"
 }
 
