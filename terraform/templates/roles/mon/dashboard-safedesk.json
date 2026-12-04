@@ -111,7 +111,7 @@
     "overrides": []
    },
    "options": {},
-   "description": "SLO: < 500ms (조회 < 300ms)"
+   "description": "앱 측 지연(lb 캐시 HIT 제외). SLO 판정은 클라이언트 측 k6 p95 기준"
   },
   {
    "id": 3,
@@ -130,7 +130,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rate(safedesk_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(safedesk_http_requests_total[5m])), 1e-9)",
+     "expr": "(sum(rate(safedesk_http_requests_total{status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(safedesk_http_requests_total[5m])), 1e-9)",
      "legendFormat": ""
     }
    ],
@@ -154,7 +154,7 @@
     "overrides": []
    },
    "options": {},
-   "description": "SLO: < 1%"
+   "description": "SLO: < 1% (5xx 시계열이 없으면 0으로 계산)"
   },
   {
    "id": 4,

@@ -1,0 +1,513 @@
+# 12/04 2회차 (모니터링 추가) — Git Bash time 측정, 공인 IP 마스킹
+
+user@DESKTOP-4705MAC MINGW64 ~/Desktop/인설 기말과제/safedesk/terraform (main)
+$ terraform plan -out tfplan && time terraform apply -parallelism=2 tfplan; rm -f tfplan; date
+data.cloudstack_template.ubuntu: Reading...
+data.cloudstack_service_offering.size["Small"]: Reading...
+data.cloudstack_service_offering.size["Medium"]: Reading...
+data.cloudstack_zone.this: Reading...
+data.cloudstack_zone.this: Read complete after 0s [id=7b9de49f-6879-4b4e-8c0c-13f7ff0a86d4]
+data.cloudstack_service_offering.size["Small"]: Read complete after 0s [id=aef579fb-925b-4ef3-afa4-1aa72a3903ba]
+data.cloudstack_service_offering.size["Medium"]: Read complete after 0s [id=4ef06575-4528-437c-a104-1efafeac3766]
+data.cloudstack_template.ubuntu: Read complete after 0s [id=5e526193-3f7d-4929-bf6b-bc3360f2a3d8]
+
+Terraform used the selected providers to generate the following execution plan. Resource actions are
+indicated with the following symbols:
+  + create
+ <= read (data resources)
+
+Terraform will perform the following actions:
+
+  # data.cloudstack_ipaddress.source_nat will be read during apply
+  # (depends on a resource or a module with changes pending)
+ <= data "cloudstack_ipaddress" "source_nat" {
+      + id            = (known after apply)
+      + ip_address    = (known after apply)
+      + is_portable   = (known after apply)
+      + is_source_nat = (known after apply)
+      + network_id    = (known after apply)
+      + project       = (known after apply)
+      + tags          = (known after apply)
+      + vpc_id        = (known after apply)
+      + zone_name     = (known after apply)
+
+      + filter {
+          + name  = "is_source_nat"
+          + value = "true"
+        }
+      + filter {
+          + name  = "zone_name"
+          + value = "DKU"
+        }
+    }
+
+  # cloudstack_egress_firewall.this will be created
+  + resource "cloudstack_egress_firewall" "this" {
+      + id          = (known after apply)
+      + managed     = false
+      + network_id  = (known after apply)
+      + parallelism = 2
+
+      + rule {
+          + cidr_list = [
+              + "192.168.0.0/24",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "123",
+              + "53",
+            ]
+          + protocol  = "udp"
+          + uuids     = (known after apply)
+        }
+      + rule {
+          + cidr_list = [
+              + "192.168.0.0/24",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "443",
+              + "80",
+            ]
+          + protocol  = "tcp"
+          + uuids     = (known after apply)
+        }
+    }
+
+  # cloudstack_firewall.ingress will be created
+  + resource "cloudstack_firewall" "ingress" {
+      + id            = (known after apply)
+      + ip_address_id = (known after apply)
+      + managed       = false
+      + parallelism   = 2
+
+      + rule {
+          + cidr_list = [
+              + "0.0.0.0/0",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "443",
+              + "80",
+            ]
+          + protocol  = "tcp"
+          + uuids     = (known after apply)
+        }
+      + rule {
+          + cidr_list = [
+              + "10.0.0.10/32",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "2222",
+            ]
+          + protocol  = "tcp"
+          + uuids     = (known after apply)
+        }
+    }
+
+  # cloudstack_instance.vm["bastion"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "bastion-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.5"
+      + name             = "bastion-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "aef579fb-925b-4ef3-afa4-1aa72a3903ba"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = "72c9bb2089c1f8cd6a39ac517b7a62b2e7793e98"
+      + zone             = "DKU"
+    }
+
+  # cloudstack_instance.vm["cache"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "cache-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.31"
+      + name             = "cache-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "aef579fb-925b-4ef3-afa4-1aa72a3903ba"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = (sensitive value)
+      + zone             = "DKU"
+    }
+
+  # cloudstack_instance.vm["db"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "db-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.41"
+      + name             = "db-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "4ef06575-4528-437c-a104-1efafeac3766"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = (sensitive value)
+      + zone             = "DKU"
+    }
+
+  # cloudstack_instance.vm["lb"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "lb-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.10"
+      + name             = "lb-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "aef579fb-925b-4ef3-afa4-1aa72a3903ba"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = "e40416a5aa471a11a0dc61c32bf7c62c1ebe02b8"
+      + zone             = "DKU"
+    }
+
+  # cloudstack_instance.vm["mon"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "mon-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.51"
+      + name             = "mon-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "4ef06575-4528-437c-a104-1efafeac3766"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = (sensitive value)
+      + zone             = "DKU"
+    }
+
+  # cloudstack_instance.vm["web01"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "web01-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.21"
+      + name             = "web01-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "aef579fb-925b-4ef3-afa4-1aa72a3903ba"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = (sensitive value)
+      + zone             = "DKU"
+    }
+
+  # cloudstack_instance.vm["web02"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + display_name     = "web02-<학번>"
+      + expunge          = true
+      + group            = (known after apply)
+      + id               = (known after apply)
+      + ip_address       = "192.168.0.22"
+      + name             = "web02-<학번>"
+      + network_id       = (known after apply)
+      + project          = (known after apply)
+      + root_disk_size   = 20
+      + service_offering = "aef579fb-925b-4ef3-afa4-1aa72a3903ba"
+      + start_vm         = true
+      + tags             = (known after apply)
+      + template         = "5e526193-3f7d-4929-bf6b-bc3360f2a3d8"
+      + uefi             = false
+      + user_data        = (sensitive value)
+      + zone             = "DKU"
+    }
+
+  # cloudstack_network.main will be created
+  + resource "cloudstack_network" "main" {
+      + acl_id                = "none"
+      + cidr                  = "192.168.0.0/24"
+      + display_text          = "SafeDesk isolated network"
+      + endip                 = (known after apply)
+      + gateway               = (known after apply)
+      + id                    = (known after apply)
+      + name                  = "safedesk-<학번>-net"
+      + network_domain        = (known after apply)
+      + network_offering      = "DefaultIsolatedNetworkOfferingWithSourceNatService"
+      + project               = (known after apply)
+      + source_nat_ip_address = (known after apply)
+      + source_nat_ip_id      = (known after apply)
+      + startip               = (known after apply)
+      + tags                  = (known after apply)
+      + zone                  = "DKU"
+    }
+
+  # cloudstack_port_forward.this will be created
+  + resource "cloudstack_port_forward" "this" {
+      + id            = (known after apply)
+      + ip_address_id = (known after apply)
+      + managed       = false
+
+      + forward {
+          + private_port       = 22
+          + protocol           = "tcp"
+          + public_port        = 2222
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+            # (1 unchanged attribute hidden)
+        }
+      + forward {
+          + private_port       = 443
+          + protocol           = "tcp"
+          + public_port        = 443
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+            # (1 unchanged attribute hidden)
+        }
+      + forward {
+          + private_port       = 80
+          + protocol           = "tcp"
+          + public_port        = 80
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+            # (1 unchanged attribute hidden)
+        }
+    }
+
+  # random_bytes.enc_key will be created
+  + resource "random_bytes" "enc_key" {
+      + base64 = (sensitive value)
+      + hex    = (sensitive value)
+      + length = 32
+    }
+
+  # random_password.admin_token will be created
+  + resource "random_password" "admin_token" {
+      + bcrypt_hash = (sensitive value)
+      + id          = (known after apply)
+      + length      = 40
+      + lower       = true
+      + min_lower   = 0
+      + min_numeric = 0
+      + min_special = 0
+      + min_upper   = 0
+      + number      = true
+      + numeric     = true
+      + result      = (sensitive value)
+      + special     = false
+      + upper       = true
+    }
+
+  # random_password.db will be created
+  + resource "random_password" "db" {
+      + bcrypt_hash = (sensitive value)
+      + id          = (known after apply)
+      + length      = 32
+      + lower       = true
+      + min_lower   = 0
+      + min_numeric = 0
+      + min_special = 0
+      + min_upper   = 0
+      + number      = true
+      + numeric     = true
+      + result      = (sensitive value)
+      + special     = false
+      + upper       = true
+    }
+
+  # random_password.grafana will be created
+  + resource "random_password" "grafana" {
+      + bcrypt_hash = (sensitive value)
+      + id          = (known after apply)
+      + length      = 32
+      + lower       = true
+      + min_lower   = 0
+      + min_numeric = 0
+      + min_special = 0
+      + min_upper   = 0
+      + number      = true
+      + numeric     = true
+      + result      = (sensitive value)
+      + special     = false
+      + upper       = true
+    }
+
+  # random_password.ip_salt will be created
+  + resource "random_password" "ip_salt" {
+      + bcrypt_hash = (sensitive value)
+      + id          = (known after apply)
+      + length      = 48
+      + lower       = true
+      + min_lower   = 0
+      + min_numeric = 0
+      + min_special = 0
+      + min_upper   = 0
+      + number      = true
+      + numeric     = true
+      + result      = (sensitive value)
+      + special     = false
+      + upper       = true
+    }
+
+  # random_password.redis will be created
+  + resource "random_password" "redis" {
+      + bcrypt_hash = (sensitive value)
+      + id          = (known after apply)
+      + length      = 32
+      + lower       = true
+      + min_lower   = 0
+      + min_numeric = 0
+      + min_special = 0
+      + min_upper   = 0
+      + number      = true
+      + numeric     = true
+      + result      = (sensitive value)
+      + special     = false
+      + upper       = true
+    }
+
+  # tls_private_key.backup will be created
+  + resource "tls_private_key" "backup" {
+      + algorithm                     = "ED25519"
+      + ecdsa_curve                   = "P224"
+      + id                            = (known after apply)
+      + private_key_openssh           = (sensitive value)
+      + private_key_pem               = (sensitive value)
+      + private_key_pem_pkcs8         = (sensitive value)
+      + public_key_fingerprint_md5    = (known after apply)
+      + public_key_fingerprint_sha256 = (known after apply)
+      + public_key_openssh            = (known after apply)
+      + public_key_pem                = (known after apply)
+      + rsa_bits                      = 2048
+    }
+
+Plan: 18 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + admin_token             = (sensitive value)
+  + grafana_password        = (sensitive value)
+  + private_ips             = {
+      + bastion = "192.168.0.5"
+      + cache   = "192.168.0.31"
+      + db      = "192.168.0.41"
+      + lb      = "192.168.0.10"
+      + mon     = "192.168.0.51"
+      + web01   = "192.168.0.21"
+      + web02   = "192.168.0.22"
+    }
+  + public_ip               = (known after apply)
+  + service_url             = (known after apply)
+  + ssh_bastion             = (known after apply)
+  + ssh_via_bastion_example = (known after apply)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Saved the plan to: tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply "tfplan"
+random_bytes.enc_key: Creating...
+random_bytes.enc_key: Creation complete after 0s
+random_password.db: Creating...
+random_password.redis: Creating...
+random_password.db: Creation complete after 0s [id=none]
+random_password.redis: Creation complete after 0s [id=none]
+random_password.grafana: Creating...
+random_password.admin_token: Creating...
+random_password.grafana: Creation complete after 0s [id=none]
+random_password.admin_token: Creation complete after 0s [id=none]
+random_password.ip_salt: Creating...
+tls_private_key.backup: Creating...
+tls_private_key.backup: Creation complete after 0s [id=8739529bf01d45151ab479116cfee7a8d8bce73e]
+cloudstack_network.main: Creating...
+random_password.ip_salt: Creation complete after 0s [id=none]
+cloudstack_network.main: Creation complete after 1s [id=8b471f79-7862-4e0e-82ef-302eb1c164e7]
+cloudstack_instance.vm["web02"]: Creating...
+cloudstack_instance.vm["db"]: Creating...
+cloudstack_instance.vm["web02"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["db"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["web02"]: Still creating... [00m20s elapsed]
+cloudstack_instance.vm["db"]: Still creating... [00m20s elapsed]
+cloudstack_instance.vm["web02"]: Still creating... [00m30s elapsed]
+cloudstack_instance.vm["db"]: Still creating... [00m30s elapsed]
+cloudstack_instance.vm["web02"]: Still creating... [00m40s elapsed]
+cloudstack_instance.vm["db"]: Still creating... [00m40s elapsed]
+cloudstack_instance.vm["web02"]: Still creating... [00m50s elapsed]
+cloudstack_instance.vm["db"]: Still creating... [00m50s elapsed]
+cloudstack_instance.vm["db"]: Creation complete after 55s [id=c0b8e13b-3fde-4e05-8435-ba53a58af1de]
+cloudstack_instance.vm["cache"]: Creating...
+cloudstack_instance.vm["web02"]: Creation complete after 55s [id=aac7252c-75a2-413e-8447-6cbec54057ac]
+cloudstack_instance.vm["bastion"]: Creating...
+cloudstack_instance.vm["cache"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["bastion"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["bastion"]: Creation complete after 11s [id=37f13b01-bb9b-455e-827f-45a882ecda39]
+cloudstack_instance.vm["web01"]: Creating...
+cloudstack_instance.vm["cache"]: Creation complete after 16s [id=85532b69-1720-4d48-b30c-1dc995b56229]
+cloudstack_instance.vm["mon"]: Creating...
+cloudstack_instance.vm["web01"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["web01"]: Creation complete after 10s [id=9d213f8a-cd61-44c9-a5b5-245aa2ff1b32]
+cloudstack_instance.vm["lb"]: Creating...
+cloudstack_instance.vm["mon"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["mon"]: Creation complete after 10s [id=5be2f406-82eb-4303-b1b7-1571f3097704]
+cloudstack_instance.vm["lb"]: Still creating... [00m10s elapsed]
+cloudstack_instance.vm["lb"]: Creation complete after 10s [id=e06cd9d4-9352-4b4e-948b-24998198b47a]
+data.cloudstack_ipaddress.source_nat: Reading...
+cloudstack_egress_firewall.this: Creating...
+data.cloudstack_ipaddress.source_nat: Read complete after 1s [id=8ded458b-150f-4a21-8d47-57281f772f00]
+cloudstack_port_forward.this: Creating...
+cloudstack_port_forward.this: Creation complete after 4s [id=8ded458b-150f-4a21-8d47-57281f772f00]
+cloudstack_firewall.ingress: Creating...
+cloudstack_egress_firewall.this: Creation complete after 6s [id=8b471f79-7862-4e0e-82ef-302eb1c164e7]
+cloudstack_firewall.ingress: Creation complete after 9s [id=8ded458b-150f-4a21-8d47-57281f772f00]
+
+Apply complete! Resources: 18 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+admin_token = <sensitive>
+grafana_password = <sensitive>
+private_ips = {
+  "bastion" = "192.168.0.5"
+  "cache" = "192.168.0.31"
+  "db" = "192.168.0.41"
+  "lb" = "192.168.0.10"
+  "mon" = "192.168.0.51"
+  "web01" = "192.168.0.21"
+  "web02" = "192.168.0.22"
+}
+public_ip = "10.0.1.***"
+service_url = "https://10.0.1.***"
+ssh_bastion = "ssh -p 2222 ubuntu@10.0.1.***"
+ssh_via_bastion_example = "ssh -J ubuntu@10.0.1.***:2222 ubuntu@192.168.0.41"
+
+real    1m41.825s
+user    0m0.000s
+sys     0m0.031s
+Fri Dec  4 15:15:39     2026

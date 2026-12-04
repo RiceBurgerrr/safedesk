@@ -4,6 +4,9 @@
 //   ramp   (기본) 10 → 50 → 100 → 150 → 200 RPS 계단 — 어디서 SLO가 깨지는지
 //   steady 50 RPS 5분 — 목표 부하에서 SLO 달성 여부
 //   write  신고 접수(POST)만, 레이트 리밋 아래(분당 8회) — 쓰기 경로 지연 (암호화 on/off 비교용)
+//   stress 200 → 400 → 600 → 800 RPS — 한계(첫 병목) 찾기. ramp에서 200 RPS까지 병목 없음(12/04)
+//
+// MIX=lookup  캐시를 타지 않는 접수번호 조회만 → lb 캐시 효과를 빼고 앱·DB의 한계를 본다
 //
 // 요청 구성 (읽기 위주 서비스):
 //   public  /api/notices·/api/slots — lb 캐시 대상
@@ -14,6 +17,7 @@ import { check } from "k6";
 
 const BASE = __ENV.BASE || "https://192.168.0.10";
 const PROFILE = __ENV.PROFILE || "ramp";
+const MIX = __ENV.MIX || "normal";   // normal: 공개 70% + 조회 30% / lookup: 조회 100%
 const params = { headers: { "Content-Type": "application/json" } };
 
 const profiles = {
@@ -25,6 +29,16 @@ const profiles = {
       { target: 100, duration: "1m" }, { target: 100, duration: "2m" },
       { target: 150, duration: "1m" }, { target: 150, duration: "2m" },
       { target: 200, duration: "1m" }, { target: 200, duration: "2m" },
+    ],
+  },
+  stress: {
+    executor: "ramping-arrival-rate",
+    startRate: 100, timeUnit: "1s", preAllocatedVUs: 100, maxVUs: 1000,
+    stages: [
+      { target: 200, duration: "30s" }, { target: 200, duration: "1m" },
+      { target: 400, duration: "30s" }, { target: 400, duration: "1m" },
+      { target: 600, duration: "30s" }, { target: 600, duration: "1m" },
+      { target: 800, duration: "30s" }, { target: 800, duration: "1m" },
     ],
   },
   steady: { executor: "constant-arrival-rate", rate: 50, timeUnit: "1s", duration: "5m", preAllocatedVUs: 50, maxVUs: 200 },
@@ -56,7 +70,7 @@ export function setup() {
 }
 
 export default function (data) {
-  const x = Math.random();
+  const x = MIX === "lookup" ? 1 : Math.random();
   let r;
   if (x < 0.5) {
     r = http.get(`${BASE}/api/notices`, { tags: { kind: "public", name: "notices" } });

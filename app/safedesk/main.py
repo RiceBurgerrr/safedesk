@@ -30,7 +30,9 @@ R = redis.Redis.from_url(S.redis_url, socket_timeout=1, socket_connect_timeout=1
 
 REQS = Counter("safedesk_http_requests_total", "HTTP 요청 수", ["method", "route", "status"])
 LAT = Histogram("safedesk_http_request_seconds", "HTTP 지연", ["method", "route"],
-                buckets=(0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5))
+                # 12/04 부하 테스트에서 실제 지연이 10ms 안팎 → 첫 구간(10ms)에 몰려 p95가 9.5ms로 고정돼 보였음
+                # → 10ms 미만을 세분화 (ai-log #11)
+                buckets=(0.001, 0.0025, 0.005, 0.0075, 0.01, 0.015, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5))
 REPORTS = Counter("safedesk_reports_total", "신고 접수 수")
 RATE_LIMITED = Counter("safedesk_rate_limited_total", "레이트 리밋 차단 수")
 
