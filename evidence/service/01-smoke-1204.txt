@@ -1,0 +1,52 @@
+# 12/04 서비스 동작 확인 출력 (사용자 PC Git Bash, 공인 IP는 $IP로 표기)
+# 터미널의 한글 깨짐(admin( ), metrics())은 Windows 콘솔 인코딩 문제
+
+$ curl -sk -v -X POST https://$IP/api/reports -H 'Content-Type: application/json' --data-binary @/tmp/r.json 2>&1 | grep -E '^> (POST|Content-)|^< HTTP|detail|receipt'
+> POST /api/reports HTTP/1.1
+> Content-Type: application/json
+> Content-Length: 65
+< HTTP/1.1 201 Created
+{"receipt":"(테스트 접수번호)","status":"received"}
+
+$ curl -sk -i https://$IP/api/reports/$REC | grep -iE '^HTTP|cache-control|status'
+HTTP/1.1 200 OK
+cache-control: no-store
+{"status":"received","created_at":"2026-12-04T05:02:50.602317+00:00"}
+
+$ curl -sk -o /dev/null -w 'admin(토큰 없음) → %{http_code}\n' https://$IP/admin/reports
+401
+$ curl -sk -o /dev/null -w 'metrics(외부) → %{http_code}\n' https://$IP/metrics
+404
+$ curl -sk -i https://$IP/api/notices | grep -iE '^HTTP|x-cache|x-safedesk|x-content|referrer'
+HTTP/1.1 200 OK
+x-safedesk-node: web02
+X-Cache-Status: EXPIRED
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+$ curl -sk -o /dev/null -w 'http → %{http_code}\n' http://$IP/api/notices
+301
+
+$ for h in web01 web02; do ssh sd-$h 'hostname; systemctl show safedesk -p ActiveEnterTimestamp'; done
+web01
+ActiveEnterTimestamp=Fri 2026-12-04 04:56:34 UTC
+web02
+ActiveEnterTimestamp=Fri 2026-12-04 04:56:15 UTC
+$ ssh sd-lb 'systemctl show nginx -p ActiveEnterTimestamp; sudo tail -3 /var/log/nginx/safedesk_access.log'
+ActiveEnterTimestamp=Fri 2026-12-04 04:56:00 UTC
+2026-12-04T05:04:55+00:00 "GET /metrics" 404 146 rt=0.000 up=- ust=- urt=- cache=-
+2026-12-04T05:05:01+00:00 "GET /api/notices" 200 194 rt=0.010 up=192.168.0.22:8000 ust=200 urt=0.010 cache=EXPIRED
+2026-12-04T05:05:06+00:00 "GET /api/notices" 301 178 rt=0.000 up=- ust=- urt=- cache=-
+$ ssh sd-lb 'sudo grep "reports" /var/log/nginx/safedesk_access.log | tail -3'
+2026-12-04T05:04:43+00:00 "GET /api/reports/:receipt" 200 69 rt=0.012 up=192.168.0.22:8000 ust=200 urt=0.012 cache=-
+2026-12-04T05:04:47+00:00 "GET /admin/reports" 401 26 rt=0.006 up=192.168.0.21:8000 ust=401 urt=0.007 cache=-
+2026-12-04T05:10:26+00:00 "GET /api/reports/:receipt" 200 69 rt=0.013 up=192.168.0.21:8000 ust=200 urt=0.013 cache=-
+
+$ ssh sd-web01 'chronyc sources'
+^* mon-<학번>.cs1abdku.kl>     4   6   377    64   +144us[ +228us] +/-   35ms
+$ ssh sd-mon 'chronyc sources | head -5'
+^- prod-ntp-5.ntp1.ps5.cano>     2   6   377    49   -826us[ -826us] +/-  136ms
+^- prod-ntp-3.ntp1.ps5.cano>     2   6   373    48  +7703us[+7703us] +/-  127ms
+^- alphyn.canonical.com          2   6   373    45  -7059us[-7059us] +/-  118ms
+$ ssh sd-mon 'sudo cat /var/log/safedesk/backup.log'
+Pseudo-terminal will not be allocated because stdin is not a terminal.
+20261204T050001Z ok size=7502 dur=2.370067099s

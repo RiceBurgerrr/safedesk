@@ -9,7 +9,7 @@ mkdir -p "$DIR" /var/log/safedesk && chmod 0700 "$DIR"
 ts=$(date -u +%Y%m%dT%H%M%SZ)
 t0=$(date +%s.%N)
 tmp="$DIR/.tmp-$ts"
-if ssh -i /etc/safedesk/backup_key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
+if ssh -T -q -i /etc/safedesk/backup_key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
      ubuntu@${db_ip} > "$tmp" 2>>"$LOG" && [ -s "$tmp" ]; then
   mv "$tmp" "$DIR/safedesk-$ts.dump"
   size=$(stat -c %s "$DIR/safedesk-$ts.dump")
