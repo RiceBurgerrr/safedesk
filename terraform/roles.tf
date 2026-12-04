@@ -62,15 +62,111 @@ locals {
     ]
   }
 
+  # ---------------------------------------------------------------------------
+  # 역할별 서비스 (cloud-init 으로 설치까지 → destroy/apply 한 번에 서비스까지 재현)
+  # ---------------------------------------------------------------------------
+  role = { for name, _ in var.vms : name => (startswith(name, "web") ? "web" : name) }
+
+  role_packages = {
+    bastion = []
+    lb      = ["nginx", "openssl"]
+    web     = ["python3-venv"]
+    db      = ["postgresql"]
+    cache   = ["redis-server"]
+    mon     = ["bc"]
+  }
+
+  roles_dir = "${path.module}/templates/roles"
+  app_dir   = "${path.module}/../app"
+
+  # 앱 코드는 user_data 에 압축해 넣는다 (레포 비공개여도 배포 가능, Terraform 코드와 앱 버전이 함께 고정)
+  app_files = [
+    # 중괄호 패턴({a,b})은 Windows에서 경로 구분자(\\)와 섞여 glob 문법 에러 → 패턴을 나눠 합친다 (ai-log #09)
+    for f in sort(concat(tolist(fileset(local.app_dir, "requirements.txt")), tolist(fileset(local.app_dir, "safedesk/*.py")))) : {
+      path        = "/opt/safedesk/app/${f}"
+      permissions = "0644"
+      content     = base64gzip(file("${local.app_dir}/${f}"))
+    }
+  ]
+
+
+  # 노드별 파일 — 각 VM에는 그 역할에 필요한 시크릿만 들어간다
+  node_files = {
+    for name, _ in var.vms : name => (
+      local.role[name] == "web" ? concat(local.app_files, [
+        {
+          path        = "/etc/safedesk/app.env"
+          permissions = "0600"
+          content = base64gzip(templatefile("${local.roles_dir}/app.env.tftpl", {
+            db_password    = random_password.db.result
+            redis_password = random_password.redis.result
+            enc_key        = local.enc_key
+            ip_salt        = random_password.ip_salt.result
+            admin_token    = random_password.admin_token.result
+            db_ip          = local.ip.db
+            cache_ip       = local.ip.cache
+            lb_ip          = local.ip.lb
+            node           = name
+          }))
+        },
+        { path = "/etc/systemd/system/safedesk.service", permissions = "0644", content = base64gzip(file("${local.roles_dir}/safedesk.service")) },
+        { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/web-setup.sh")) },
+      ]) :
+      local.role[name] == "lb" ? [
+        {
+          path        = "/etc/nginx/sites-available/safedesk"
+          permissions = "0644"
+          content     = base64gzip(templatefile("${local.roles_dir}/nginx.conf.tftpl", { web01_ip = local.ip.web01, web02_ip = local.ip.web02 }))
+        },
+        { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/lb-setup.sh")) },
+      ] :
+      local.role[name] == "db" ? [
+        {
+          path        = "/opt/safedesk/setup.sh"
+          permissions = "0700"
+          content = base64gzip(templatefile("${local.roles_dir}/db-setup.sh.tftpl", {
+            db_ip = local.ip.db, web01_ip = local.ip.web01, web02_ip = local.ip.web02, db_password = random_password.db.result
+          }))
+        },
+      ] :
+      local.role[name] == "cache" ? [
+        {
+          path        = "/etc/redis/safedesk.conf"
+          permissions = "0640"
+          content     = base64gzip(templatefile("${local.roles_dir}/redis-safedesk.conf.tftpl", { cache_ip = local.ip.cache, redis_password = random_password.redis.result }))
+        },
+        { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/cache-setup.sh")) },
+      ] :
+      local.role[name] == "mon" ? [
+        { path = "/etc/safedesk/backup_key", permissions = "0600", content = base64gzip(tls_private_key.backup.private_key_openssh) },
+        { path = "/usr/local/bin/safedesk-backup.sh", permissions = "0755", content = base64gzip(templatefile("${local.roles_dir}/safedesk-backup.sh.tftpl", { db_ip = local.ip.db })) },
+        { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/mon-setup.sh")) },
+      ] : []
+    )
+  }
+
+  # db: mon 의 백업 키는 pg_dump 한 명령만, mon 주소에서만 허용
+  backup_authorized_key = join(",", [
+    "command=\"sudo -n -u postgres pg_dump -Fc safedesk\"",
+    "from=\"${local.ip.mon}\"",
+    "no-pty", "no-port-forwarding", "no-agent-forwarding", "no-X11-forwarding",
+  ])
+  extra_ssh_keys = {
+    for name, _ in var.vms : name => name == "db" ? ["${local.backup_authorized_key} ${trimspace(tls_private_key.backup.public_key_openssh)} backup@mon"] : []
+  }
+
   user_data = {
     for name, vm in var.vms : name => templatefile("${path.module}/templates/base.cloudinit.tftpl", {
-      hostname      = name
-      ssh_keys      = var.ssh_public_keys
-      ufw_rules     = local.ufw_rules[name]
-      ufw_out_rules = local.ufw_out_rules[name]
-      ntp_server    = name == "mon"
-      ntp_upstream  = local.ip.mon
-      network_cidr  = var.network_cidr
+      hostname       = name
+      ssh_keys       = concat(var.ssh_public_keys, local.extra_ssh_keys[name])
+      ufw_rules      = local.ufw_rules[name]
+      ufw_out_rules  = local.ufw_out_rules[name]
+      ntp_server     = name == "mon"
+      ntp_upstream   = local.ip.mon
+      network_cidr   = var.network_cidr
+      extra_packages = local.role_packages[local.role[name]]
+      extra_files    = local.node_files[name]
+      run_setup      = length(local.node_files[name]) > 0
     })
   }
 }

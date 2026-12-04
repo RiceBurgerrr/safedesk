@@ -22,3 +22,9 @@ output "ssh_via_bastion_example" {
   description = "내부 호스트 접속 예시 (ProxyJump)"
   value       = "ssh -J ubuntu@${data.cloudstack_ipaddress.source_nat.ip_address}:${var.bastion_public_port} ubuntu@${var.vms["db"].ip}"
 }
+
+output "admin_token" {
+  description = "관리자 API 토큰 — 확인: terraform output -raw admin_token (채팅·캡처 금지)"
+  value       = random_password.admin_token.result
+  sensitive   = true
+}

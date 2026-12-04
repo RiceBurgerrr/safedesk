@@ -12,7 +12,7 @@ users:
     lock_passwd: true
     ssh_authorized_keys:
 %{ for k in ssh_keys ~}
-      - ${k}
+      - ${jsonencode(k)}
 %{ endfor ~}
 
 package_update: true
@@ -22,6 +22,9 @@ packages:
   - cron
   - prometheus-node-exporter
   - chrony
+%{ for p in extra_packages ~}
+  - ${p}
+%{ endfor ~}
 
 write_files:
   - path: /etc/ssh/sshd_config.d/10-safedesk.conf
@@ -79,6 +82,15 @@ write_files:
     content: |
       */10 * * * * root /usr/local/bin/clock-offset.sh
 
+  # 역할별 서비스 파일 (gzip+base64). defer: 패키지 설치 후 작성
+%{ for f in extra_files ~}
+  - path: ${f.path}
+    permissions: "${f.permissions}"
+    encoding: gz+b64
+    defer: true
+    content: ${f.content}
+%{ endfor ~}
+
 runcmd:
   - [ufw, default, deny, incoming]
   - [ufw, default, allow, outgoing]
@@ -93,3 +105,6 @@ runcmd:
   - [systemctl, restart, ssh]
   - [systemctl, restart, chrony]
   - [/usr/local/bin/clock-offset.sh]
+%{ if run_setup ~}
+  - [bash, /opt/safedesk/setup.sh]
+%{ endif ~}

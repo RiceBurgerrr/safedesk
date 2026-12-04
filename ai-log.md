@@ -22,8 +22,8 @@
 | 방법 | 잡아낸 사례 |
 |---|---|
 | 실제 환경 값과 대조 (콘솔 한도 화면) | #01 |
-| `fmt` · `validate` | #02 (통과) |
-| **템플릿을 직접 렌더링해 YAML·결과 파일 검사** (validate가 못 보는 영역) | #05 |
+| `fmt` · `validate` | #02 (통과), #09 (실행 OS 차이) |
+| **템플릿을 직접 렌더링해 YAML·결과 파일 검사** (validate가 못 보는 영역) | #05, #08 |
 | 실제 실행 결과 | #06 |
 | **CI 파이프라인** (push 시 자동 fmt 검사) | #07 |
 | **plan을 사람이 읽기** | #04 |
@@ -31,7 +31,7 @@
 | 정적분석 커버리지 확인 (도구가 실제로 몇 개 규칙을 적용했는지) | docs/static-analysis.md 3절 |
 | 일부러 어긴 코드로 정책 시험 | tests/policy/ |
 
-**통계** (11/29 기준): 7건 — ✅ 1 · 🔧 4 · ❌ 2
+**통계** (12/04 기준): 9건 — ✅ 1 · 🔧 6 · ❌ 2
 
 ## 요약
 
@@ -44,6 +44,8 @@
 | 05 | 11/29 | NTP용 cloud-init 템플릿 | 🔧 | 설정 파일 작성 순서 버그 — 배포 전 렌더링 검증으로 발견 |
 | 06 | 11/29 | bastion 경유 수집 명령 | 🔧 | `-i` 키가 ProxyJump 경유지에 적용 안 됨 → 실행 실패 |
 | 07 | 11/29 | NTP·bastion Terraform 수정 | 🔧 | fmt 미준수로 커밋 → CI(iac)가 차단 |
+| 08 | 12/03 | 역할별 서비스 cloud-init (Nginx) | 🔧 | 배포 대상 버전에 없는 문법(`http2 on`) + add_header 상속 누락 — 배포 전 리뷰로 발견 |
+| 09 | 12/04 | 앱 파일 수집 `fileset` | 🔧 | 중괄호 glob이 Windows에서 문법 에러 — 사용자 PC validate로 발견 |
 
 ---
 
@@ -149,3 +151,31 @@
   2. **재발 방지**: pre-commit 훅에 Terraform fmt 검사 추가 — .tf 파일이 스테이징되면 커밋 전에 차단 (CI보다 앞단에서)
 - **근거**: Actions `iac` 실패 로그(11/29), `.githooks/pre-commit` 변경 이력
 - **교훈**: AI가 실행할 수 없는 검사는 "사람에게 무엇을 돌려달라고 할지"까지 빠짐없이 넘겨야 한다. 그리고 그 누락을 CI가 잡았다 — **파이프라인이 사람과 AI 둘 다의 실수를 막는 안전망**으로 동작한 사례
+
+---
+
+## #08 Nginx 설정 — 배포 대상 버전에 없는 문법 + 보안 헤더 상속 누락 (🔧)
+
+- **목적**: lb 역할 cloud-init — TLS 종료, 301, Round Robin + max_fails, 공개 경로 캐시, IP 없는 접근 로그
+- **AI 출력**: `nginx.conf.tftpl`
+  1. HTTP/2를 `http2 on;`으로 선언 — **nginx 1.25.1 이상** 문법
+  2. 캐시 location 안에 `add_header X-Cache-Status`만 선언
+- **검증 방법**: 배포 전 렌더링 결과 리뷰 (YAML·크기 검증은 통과했으나 설정 의미는 사람이 읽어야 함). 대상 OS 패키지 버전(Ubuntu 24.04 = nginx 1.24)과 대조
+- **판정**: 🔧
+  1. 그대로 배포했다면 `nginx -t` 실패 → **lb가 뜨지 않아 서비스 전체 불통**
+  2. nginx는 location에 `add_header`가 하나라도 있으면 상위 블록의 `add_header`를 상속하지 않음 → 캐시 경로 응답에서 **nosniff·X-Frame-Options·no-referrer 헤더가 빠짐**
+- **조치**: `listen 443 ssl http2`(1.24 문법)로 변경, 캐시 location에 보안 헤더 재선언 + 이유 주석
+- **근거**: `terraform/templates/roles/nginx.conf.tftpl` 커밋 이력. 배포 후 `curl -skI https://…/api/notices`로 헤더 확인 예정
+- **교훈**: AI는 "최신 문법"을 기본값으로 쓴다. **배포 대상의 실제 패키지 버전**을 입력으로 주거나 결과를 그 버전과 대조해야 한다
+
+---
+
+## #09 `fileset` 중괄호 패턴이 Windows에서 실패 (🔧)
+
+- **목적**: 앱 소스(`requirements.txt`, `safedesk/*.py`)를 user_data에 넣기 위해 파일 목록 수집
+- **AI 출력**: `fileset(local.app_dir, "{requirements.txt,safedesk/*.py}")`
+- **검증 방법**: 사용자 PC(Windows)에서 `terraform validate`
+- **판정**: 🔧 — `failed to glob pattern "..\\app\\{requirements.txt,safedesk\\*.py}": syntax error in pattern`. Windows에서 경로 구분자가 `\`로 바뀌면서 glob의 이스케이프 문자로 해석됨. AI의 검증 환경(리눅스)과 CI(리눅스)에서는 드러나지 않는 **실행 OS 의존 버그**
+- **조치**: 중괄호를 없애고 `fileset`을 두 번 호출해 `concat` + 이유 주석
+- **근거**: 사용자 validate 출력(12/04), `terraform/roles.tf` 커밋 이력
+- **교훈**: "어디서 실행되는가"도 검증 조건이다. 실제 apply를 하는 환경(Windows)에서 validate를 돌리는 단계가 리눅스 CI가 못 잡는 문제를 잡았다

@@ -1,0 +1,26 @@
+[Unit]
+Description=SafeDesk API (uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=safedesk
+Group=safedesk
+WorkingDirectory=/opt/safedesk/app
+EnvironmentFile=/etc/safedesk/app.env
+# 워커 1개: prometheus_client 메트릭이 프로세스별이라 다중 워커면 /metrics 값이 섞인다 (Small 1vCPU이기도 함)
+ExecStart=/opt/safedesk/venv/bin/uvicorn safedesk.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-server-header
+# db가 늦게 뜨면 시작 실패 → 자동 재시도
+Restart=always
+RestartSec=5
+# 하드닝
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/safedesk
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

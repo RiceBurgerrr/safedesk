@@ -1,0 +1,85 @@
+# SafeDesk lb — TLS 종료, HTTP→HTTPS 301, Round Robin + max_fails, 공개 정보만 캐시
+# 익명성: 접근 로그에 클라이언트 IP를 남기지 않고, 접수번호 경로는 가린다
+
+upstream safedesk_app {
+    server ${web01_ip}:8000 max_fails=2 fail_timeout=10s;
+    server ${web02_ip}:8000 max_fails=2 fail_timeout=10s;
+    keepalive 16;
+}
+
+proxy_cache_path /var/cache/nginx/safedesk levels=1:2 keys_zone=safedesk:10m max_size=100m inactive=10m use_temp_path=off;
+
+# 접수번호는 조회 권한 자체이므로 로그에서 가린다
+map $uri $safedesk_log_uri {
+    ~^/api/reports/[^/]+$  /api/reports/:receipt;
+    default                $uri;
+}
+
+# IP 없는 접근 로그 (요구사항: 원본 IP 미보관)
+log_format safedesk_anon '$time_iso8601 "$request_method $safedesk_log_uri" $status $body_bytes_sent '
+                         'rt=$request_time up=$upstream_addr ust=$upstream_status urt=$upstream_response_time '
+                         'cache=$upstream_cache_status';
+
+server {
+    listen 80 default_server;
+    server_name _;
+    access_log /var/log/nginx/safedesk_access.log safedesk_anon;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    # Ubuntu 24.04 = nginx 1.24 → "http2 on;"(1.25.1+) 대신 listen 지시어로
+    listen 443 ssl http2 default_server;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/tls/safedesk.crt;
+    ssl_certificate_key /etc/nginx/tls/safedesk.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:SSL:10m;
+
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;   # 익명성: 외부로 경로 노출 안 함
+    client_max_body_size 64k;
+
+    access_log /var/log/nginx/safedesk_access.log safedesk_anon;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;         # 앱이 받아서 솔트 해시로만 저장
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 10s;
+    # 한 노드가 죽으면 같은 요청을 다른 노드로 (failover 시 사용자 에러 최소화)
+    proxy_next_upstream error timeout http_502 http_503 http_504;
+    proxy_next_upstream_tries 2;
+
+    # 공개 정보만 캐시 (민감 경로는 캐시 지시어 자체가 없음)
+    location ~ ^/api/(notices|slots)$ {
+        proxy_pass http://safedesk_app;
+        proxy_cache safedesk;
+        proxy_cache_methods GET HEAD;
+        proxy_cache_lock on;
+        proxy_cache_use_stale error timeout updating http_502 http_503;   # 백엔드 장애 시에도 공개 정보는 응답
+        # location 안에 add_header를 쓰면 server 단의 add_header가 상속되지 않음 → 보안 헤더 다시 선언
+        add_header X-Cache-Status $upstream_cache_status always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy no-referrer always;
+    }
+
+    # 내부 전용 경로는 외부에 노출하지 않음 (메트릭은 mon이 web:8000에서 직접 수집)
+    location = /metrics { return 404; }
+
+    location = /lb-health {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location / {
+        proxy_pass http://safedesk_app;
+    }
+}

@@ -1,0 +1,24 @@
+#!/bin/bash
+# mon: 15분마다 db에서 pg_dump를 당겨온다 (pull 방식 — db→mon 경로를 열지 않음)
+# db 쪽 authorized_keys가 이 키로는 pg_dump 한 명령만 허용(command=, from=)
+set -uo pipefail
+DIR=/var/backups/safedesk
+LOG=/var/log/safedesk/backup.log
+PROM=/var/lib/prometheus/node-exporter/backup.prom
+mkdir -p "$DIR" /var/log/safedesk && chmod 0700 "$DIR"
+ts=$(date -u +%Y%m%dT%H%M%SZ)
+t0=$(date +%s.%N)
+tmp="$DIR/.tmp-$ts"
+if ssh -i /etc/safedesk/backup_key -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
+     ubuntu@${db_ip} > "$tmp" 2>>"$LOG" && [ -s "$tmp" ]; then
+  mv "$tmp" "$DIR/safedesk-$ts.dump"
+  size=$(stat -c %s "$DIR/safedesk-$ts.dump")
+  dur=$(echo "$(date +%s.%N) - $t0" | bc)
+  echo "$ts ok size=$size dur=$${dur}s" >> "$LOG"
+  printf '# HELP safedesk_backup_last_success_timestamp_seconds RPO 감시용\n# TYPE safedesk_backup_last_success_timestamp_seconds gauge\nsafedesk_backup_last_success_timestamp_seconds %s\nsafedesk_backup_last_size_bytes %s\n' "$(date +%s)" "$size" > "$PROM.tmp" && mv "$PROM.tmp" "$PROM"
+else
+  rm -f "$tmp"
+  echo "$ts FAIL" >> "$LOG"
+fi
+# 보관: 7일
+find "$DIR" -name 'safedesk-*.dump' -mtime +7 -delete

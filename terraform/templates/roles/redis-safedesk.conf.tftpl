@@ -1,0 +1,11 @@
+# SafeDesk Redis — 세션·레이트리밋 전용 (민감 데이터 저장 금지)
+bind 127.0.0.1 ${cache_ip}
+protected-mode yes
+requirepass ${redis_password}
+maxmemory 256mb
+maxmemory-policy allkeys-lru
+# 위험 명령 비활성화
+rename-command FLUSHALL ""
+rename-command FLUSHDB ""
+rename-command CONFIG ""
+rename-command DEBUG ""
