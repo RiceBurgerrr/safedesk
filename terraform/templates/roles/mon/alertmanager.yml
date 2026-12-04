@@ -1,0 +1,10 @@
+# 외부 알림 채널(메일·슬랙)은 시크릿·egress가 늘어 사용하지 않는다.
+# 알림은 Alertmanager UI/API와 Grafana에서 확인 (SSH 터널).
+route:
+  receiver: default
+  group_by: [alertname, host]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+receivers:
+  - name: default

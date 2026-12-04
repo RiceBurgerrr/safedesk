@@ -45,7 +45,7 @@
 | **mon** | 22/tcp | bastion | 관리 |
 | | 123/udp | 내부망 | 내부 NTP 서버 (chrony) |
 | | 3100/tcp | 전 VM | Loki (promtail 로그 push) |
-| | 9090, 3000, 9093 | localhost만 | Prometheus·Grafana·Alertmanager (SSH 터널) |
+| | 9090, 3000, 9093 | **127.0.0.1에만 바인드** | Prometheus·Grafana·Alertmanager (SSH 터널: `ssh -L 3000:127.0.0.1:3000 sd-mon`) |
 
 - SSH는 전 호스트 **키 인증만** (`PasswordAuthentication no`, `PermitRootLogin no`).
 - 각 호스트 22번은 bastion에서만 (db만 백업용으로 mon 추가) → 관리 접근 경로 1개, 접근 로그도 bastion에 집중.

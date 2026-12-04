@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: safedesk
+    folder: SafeDesk
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards/safedesk

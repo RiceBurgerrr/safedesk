@@ -1,0 +1,19 @@
+// ${host}: 로그 파일 → mon Loki (라벨: host, job)
+local.file_match "logs" {
+  path_targets = [
+%{ for t in targets ~}
+    {"__path__" = "${t.path}", "job" = "${t.job}", "host" = "${host}"},
+%{ endfor ~}
+  ]
+}
+
+loki.source.file "logs" {
+  targets    = local.file_match.logs.targets
+  forward_to = [loki.write.mon.receiver]
+}
+
+loki.write "mon" {
+  endpoint {
+    url = "http://${mon_ip}:3100/loki/api/v1/push"
+  }
+}

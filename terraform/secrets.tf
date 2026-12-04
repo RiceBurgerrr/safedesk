@@ -39,3 +39,9 @@ resource "tls_private_key" "backup" {
 locals {
   enc_key = replace(replace(random_bytes.enc_key.base64, "+", "-"), "/", "_")
 }
+
+# Grafana 관리자 (mon 127.0.0.1, SSH 터널로만 접근)
+resource "random_password" "grafana" {
+  length  = 32
+  special = false
+}

@@ -28,3 +28,9 @@ output "admin_token" {
   value       = random_password.admin_token.result
   sensitive   = true
 }
+
+output "grafana_password" {
+  description = "Grafana admin 비밀번호 — 확인: terraform output -raw grafana_password (채팅·캡처 금지)"
+  value       = random_password.grafana.result
+  sensitive   = true
+}

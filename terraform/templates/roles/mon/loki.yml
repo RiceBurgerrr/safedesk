@@ -1,0 +1,42 @@
+# 단일 노드 Loki. 관리자 접근 기록 1년 보관 요구사항 → retention 8760h
+auth_enabled: false
+server:
+  http_listen_port: 3100
+common:
+  path_prefix: /var/lib/loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /var/lib/loki/chunks
+      rules_directory: /var/lib/loki/rules
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+limits_config:
+  retention_period: 8760h
+compactor:
+  working_directory: /var/lib/loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+ruler:
+  storage:
+    type: local
+    local:
+      directory: /etc/loki/rules
+  rule_path: /var/lib/loki/rules-temp
+  alertmanager_url: http://127.0.0.1:9093
+  enable_api: true
+  ring:
+    kvstore:
+      store: inmemory
+analytics:
+  reporting_enabled: false

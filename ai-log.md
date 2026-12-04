@@ -25,13 +25,14 @@
 | `fmt` · `validate` | #02 (통과), #09 (실행 OS 차이) |
 | **템플릿을 직접 렌더링해 YAML·결과 파일 검사** (validate가 못 보는 영역) | #05, #08 |
 | 실제 실행 결과 | #06 |
+| **도구별 공식 검사기** (promtool·amtool·loki -verify-config·alloy fmt/run·k6 inspect) | #10 |
 | **CI 파이프라인** (push 시 자동 fmt 검사) | #07 |
 | **plan을 사람이 읽기** | #04 |
 | **서버 측 기록 대조** (콘솔 이벤트 시각·자원 상태) + 다음 날 재현 | #03 |
 | 정적분석 커버리지 확인 (도구가 실제로 몇 개 규칙을 적용했는지) | docs/static-analysis.md 3절 |
 | 일부러 어긴 코드로 정책 시험 | tests/policy/ |
 
-**통계** (12/04 기준): 9건 — ✅ 1 · 🔧 6 · ❌ 2
+**통계** (12/04 기준): 10건 — ✅ 2 · 🔧 6 · ❌ 2
 
 ## 요약
 
@@ -46,6 +47,7 @@
 | 07 | 11/29 | NTP·bastion Terraform 수정 | 🔧 | fmt 미준수로 커밋 → CI(iac)가 차단 |
 | 08 | 12/03 | 역할별 서비스 cloud-init (Nginx) | 🔧 | 배포 대상 버전에 없는 문법(`http2 on`) + add_header 상속 누락 — 배포 전 리뷰로 발견 |
 | 09 | 12/04 | 앱 파일 수집 `fileset` | 🔧 | 중괄호 glob이 Windows에서 문법 에러 — 사용자 PC validate로 발견 |
+| 10 | 12/04 | 모니터링·로그·부하 테스트 설정 | ✅ | 도구별 공식 검사기로 배포 전 검증 (#08 교훈 적용) |
 
 ---
 
@@ -179,3 +181,23 @@
 - **조치**: 중괄호를 없애고 `fileset`을 두 번 호출해 `concat` + 이유 주석
 - **근거**: 사용자 validate 출력(12/04), `terraform/roles.tf` 커밋 이력
 - **교훈**: "어디서 실행되는가"도 검증 조건이다. 실제 apply를 하는 환경(Windows)에서 validate를 돌리는 단계가 리눅스 CI가 못 잡는 문제를 잡았다
+
+---
+
+## #10 모니터링·로그·부하 테스트 설정 — 공식 검사기로 사전 검증 (✅)
+
+- **목적**: mon(Prometheus·Alertmanager·Loki·Grafana), 전 VM 로그 에이전트(Alloy), k6 부하 스크립트 작성
+- **AI 출력**: `terraform/templates/roles/mon/*`, `config.alloy.tftpl`, `agent-setup.sh`, `tests/k6/load.js`, Grafana 대시보드 JSON(18패널)
+- **검증 방법**: Terraform validate는 이 파일들의 문법을 보지 않으므로(#05·#08 교훈) **각 도구의 공식 검사기**를 받아 렌더링 결과에 실행
+  | 대상 | 검사기 (버전) | 결과 |
+  |---|---|---|
+  | prometheus.yml | `promtool check config` (3.16.0) | SUCCESS |
+  | 알림 규칙 7개 | `promtool check rules` | SUCCESS: 7 rules |
+  | alertmanager.yml | `amtool check-config` (0.35.1) | 통과 |
+  | loki.yml | `loki -verify-config` (3.7.11) | config is valid |
+  | config.alloy | `alloy fmt` + `alloy run` 파싱 (1.22.0) | 모든 노드 평가 완료 |
+  | k6 스크립트 3개 프로필 | `k6 inspect` (2.4.0) | 시나리오 정상 해석 |
+  | user_data 크기 | 계산 | mon ≈17KB, web ≈20KB (한도 32KB) |
+- **판정**: ✅ 수정 없이 통과
+- **남은 검증**: 실제 배포 후 서비스 기동·타깃 수집·로그 유입 (Ubuntu 패키지 Prometheus는 2.x라 검사기 버전과 차이)
+- **교훈**: 설정의 "의미"는 사람이 읽고, "문법"은 그 도구 자신에게 검사시킨다. 검사기를 먼저 돌리는 습관으로 #08 같은 배포 후 장애를 예방

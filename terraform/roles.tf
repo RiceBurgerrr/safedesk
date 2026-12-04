@@ -73,7 +73,7 @@ locals {
     web     = ["python3-venv"]
     db      = ["postgresql"]
     cache   = ["redis-server"]
-    mon     = ["bc"]
+    mon     = ["bc", "prometheus", "prometheus-alertmanager"]
   }
 
   roles_dir = "${path.module}/templates/roles"
@@ -89,6 +89,53 @@ locals {
     }
   ]
 
+
+  # 로그 수집 (Alloy → mon Loki). 공통: SSH 접근(관리자 접근 기록 1년 보관), ufw 차단 기록(S4)
+  log_targets_common = [
+    { path = "/var/log/auth.log", job = "auth" },
+    { path = "/var/log/ufw.log", job = "ufw" },
+  ]
+  log_targets_role = {
+    bastion = []
+    lb      = [{ path = "/var/log/nginx/safedesk_access.log", job = "nginx" }]
+    web     = [{ path = "/var/log/safedesk/app.log", job = "safedesk-app" }]
+    db      = [{ path = "/var/log/postgresql/*.log", job = "postgresql" }]
+    cache   = [{ path = "/var/log/redis/redis-server.log", job = "redis" }]
+    mon     = [{ path = "/var/log/safedesk/backup.log", job = "backup" }]
+  }
+
+  agent_files = {
+    for name, _ in var.vms : name => [
+      {
+        path        = "/opt/safedesk/config.alloy"
+        permissions = "0644"
+        content = base64gzip(templatefile("${local.roles_dir}/config.alloy.tftpl", {
+          host    = name
+          mon_ip  = name == "mon" ? "127.0.0.1" : local.ip.mon
+          targets = concat(local.log_targets_common, local.log_targets_role[local.role[name]])
+        }))
+      },
+      { path = "/opt/safedesk/agent.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/agent-setup.sh")) },
+    ]
+  }
+
+  mon_stage = "/opt/safedesk/mon"
+  mon_files = [
+    {
+      path        = "${local.mon_stage}/prometheus.yml"
+      permissions = "0644"
+      content = base64gzip(templatefile("${local.roles_dir}/mon/prometheus.yml.tftpl", {
+        hosts = local.ip, web01_ip = local.ip.web01, web02_ip = local.ip.web02
+      }))
+    },
+    { path = "${local.mon_stage}/alerts.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/alerts.yml")) },
+    { path = "${local.mon_stage}/alertmanager.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/alertmanager.yml")) },
+    { path = "${local.mon_stage}/loki.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/loki.yml")) },
+    { path = "${local.mon_stage}/grafana-datasources.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/grafana-datasources.yml")) },
+    { path = "${local.mon_stage}/grafana-dashboards.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/grafana-dashboards.yml")) },
+    { path = "${local.mon_stage}/dashboard-safedesk.json", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/dashboard-safedesk.json")) },
+    { path = "${local.mon_stage}/grafana.env", permissions = "0600", content = base64gzip(templatefile("${local.roles_dir}/mon/grafana.env.tftpl", { grafana_password = random_password.grafana.result })) },
+  ]
 
   # 노드별 파일 — 각 VM에는 그 역할에 필요한 시크릿만 들어간다
   node_files = {
@@ -137,11 +184,15 @@ locals {
         },
         { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/cache-setup.sh")) },
       ] :
-      local.role[name] == "mon" ? [
+      local.role[name] == "bastion" ? [
+        { path = "/opt/safedesk/k6/load.js", permissions = "0644", content = base64gzip(file("${path.module}/../tests/k6/load.js")) },
+        { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/bastion-setup.sh")) },
+      ] :
+      local.role[name] == "mon" ? concat(local.mon_files, [
         { path = "/etc/safedesk/backup_key", permissions = "0600", content = base64gzip(tls_private_key.backup.private_key_openssh) },
         { path = "/usr/local/bin/safedesk-backup.sh", permissions = "0755", content = base64gzip(templatefile("${local.roles_dir}/safedesk-backup.sh.tftpl", { db_ip = local.ip.db })) },
         { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/mon-setup.sh")) },
-      ] : []
+      ]) : []
     )
   }
 
@@ -165,7 +216,7 @@ locals {
       ntp_upstream   = local.ip.mon
       network_cidr   = var.network_cidr
       extra_packages = local.role_packages[local.role[name]]
-      extra_files    = local.node_files[name]
+      extra_files    = concat(local.node_files[name], local.agent_files[name])
       run_setup      = length(local.node_files[name]) > 0
     })
   }

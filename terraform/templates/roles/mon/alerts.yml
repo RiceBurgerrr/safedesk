@@ -1,0 +1,51 @@
+# SafeDesk 알림 규칙 — 기준: docs/requirements.md SLO
+groups:
+  - name: safedesk-availability
+    rules:
+      - alert: SafeDeskAppDown
+        expr: up{job="safedesk-app"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "앱 노드 {{ $labels.host }} 응답 없음 (lb는 다른 노드로 우회)"
+      - alert: NodeDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "VM {{ $labels.host }} node exporter 응답 없음"
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(safedesk_http_requests_total{status=~"5.."}[2m]))
+            / sum(rate(safedesk_http_requests_total[2m])) > 0.01
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "5xx 비율 1% 초과 (SLO: 에러율 < 1%)"
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(safedesk_http_request_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 지연 500ms 초과 (SLO)"
+
+  - name: safedesk-data-security
+    rules:
+      - alert: BackupStale
+        expr: time() - safedesk_backup_last_success_timestamp_seconds > 1800
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "마지막 백업 성공 후 30분 경과 (RPO 15분 위반 위험)"
+      - alert: ClockSkew
+        expr: abs(safedesk_clock_offset_seconds) > 2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.host }} 시계 오차 2초 초과 (로그 순서·S4 분석 영향)"
+      - alert: RateLimitSpike
+        expr: sum(increase(safedesk_rate_limited_total[5m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "레이트 리밋 차단 급증 (악용·도배 의심)"
