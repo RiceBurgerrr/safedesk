@@ -1,0 +1,78 @@
+구간 20:38:06 ~ 20:43:06 (301초), 총 15006건, 실패 0건 (0.000%)
+정상 구간(앞 1/6) p95 = 13.6 ms
+장애 주입 20:39:08
+에러 발생 초: 없음
+지연 급증 초(p95 > 정상×3+20ms): 2초, 20:39:15 ~ 20:39:16 (주입 후 +7s ~ +8s)
+
+초별 (주입 전후 60초 또는 전체 앞 60초)
+20:38:58  req= 50  fail=  0  p95=    13.5 ms  max=    17.8 ms
+20:38:59  req= 50  fail=  0  p95=    13.5 ms  max=    14.5 ms
+20:39:00  req= 50  fail=  0  p95=    13.9 ms  max=    14.3 ms
+20:39:01  req= 50  fail=  0  p95=    13.2 ms  max=    14.3 ms
+20:39:02  req= 50  fail=  0  p95=    13.5 ms  max=    13.7 ms
+20:39:03  req= 50  fail=  0  p95=    13.5 ms  max=    13.6 ms
+20:39:04  req= 50  fail=  0  p95=    13.6 ms  max=    14.1 ms
+20:39:05  req= 50  fail=  0  p95=    13.9 ms  max=    13.9 ms
+20:39:06  req= 50  fail=  0  p95=    14.2 ms  max=    14.8 ms
+20:39:07  req= 50  fail=  0  p95=    13.5 ms  max=    13.6 ms
+20:39:08  req= 50  fail=  0  p95=    13.9 ms  max=    18.0 ms
+20:39:09  req= 50  fail=  0  p95=    13.7 ms  max=    13.8 ms
+20:39:10  req= 50  fail=  0  p95=    13.2 ms  max=    14.3 ms
+20:39:11  req= 50  fail=  0  p95=    13.6 ms  max=    13.8 ms
+20:39:12  req= 47  fail=  0  p95=    15.9 ms  max=    17.0 ms
+20:39:13  req= 44  fail=  0  p95=    12.6 ms  max=    12.9 ms
+20:39:14  req= 44  fail=  0  p95=    14.6 ms  max=  2012.7 ms
+20:39:15  req= 57  fail=  0  p95=  2014.0 ms  max=  2019.7 ms
+20:39:16  req= 57  fail=  0  p95=  2013.9 ms  max=  2014.2 ms
+20:39:17  req= 50  fail=  0  p95=    13.8 ms  max=    13.9 ms
+20:39:18  req= 50  fail=  0  p95=    13.7 ms  max=    13.9 ms
+20:39:19  req= 50  fail=  0  p95=    13.5 ms  max=    13.6 ms
+20:39:20  req= 50  fail=  0  p95=    13.1 ms  max=    14.2 ms
+20:39:21  req= 50  fail=  0  p95=    12.6 ms  max=    12.8 ms
+20:39:22  req= 51  fail=  0  p95=    13.2 ms  max= 10011.8 ms
+20:39:23  req= 50  fail=  0  p95=    13.0 ms  max=    13.3 ms
+20:39:24  req= 50  fail=  0  p95=    12.8 ms  max=    12.9 ms
+20:39:25  req= 50  fail=  0  p95=    13.0 ms  max=    13.2 ms
+20:39:26  req= 50  fail=  0  p95=    13.2 ms  max=    13.2 ms
+20:39:27  req= 50  fail=  0  p95=    13.2 ms  max=    13.3 ms
+20:39:28  req= 50  fail=  0  p95=    13.1 ms  max=    14.1 ms
+20:39:29  req= 50  fail=  0  p95=    13.0 ms  max=    13.7 ms
+20:39:30  req= 50  fail=  0  p95=    12.8 ms  max=    14.8 ms
+20:39:31  req= 50  fail=  0  p95=    13.0 ms  max=    13.0 ms
+20:39:32  req= 50  fail=  0  p95=    13.3 ms  max=    13.7 ms
+20:39:33  req= 49  fail=  0  p95=    12.9 ms  max=    13.0 ms
+20:39:34  req= 50  fail=  0  p95=    12.6 ms  max=    12.6 ms
+20:39:35  req= 51  fail=  0  p95=    12.9 ms  max=  2012.8 ms
+20:39:36  req= 50  fail=  0  p95=    12.9 ms  max=    13.2 ms
+20:39:37  req= 50  fail=  0  p95=    13.1 ms  max=    13.2 ms
+20:39:38  req= 50  fail=  0  p95=    12.4 ms  max=    13.8 ms
+20:39:39  req= 50  fail=  0  p95=    12.4 ms  max=    13.0 ms
+20:39:40  req= 50  fail=  0  p95=    12.3 ms  max=    12.6 ms
+20:39:41  req= 50  fail=  0  p95=    12.3 ms  max=    12.5 ms
+20:39:42  req= 50  fail=  0  p95=    12.3 ms  max=    12.7 ms
+20:39:43  req= 50  fail=  0  p95=    11.7 ms  max=    11.8 ms
+20:39:44  req= 50  fail=  0  p95=    11.9 ms  max=    12.0 ms
+20:39:45  req= 50  fail=  0  p95=    11.9 ms  max=    12.1 ms
+20:39:46  req= 49  fail=  0  p95=    12.1 ms  max=    12.7 ms
+20:39:47  req= 50  fail=  0  p95=    12.8 ms  max=    13.0 ms
+20:39:48  req= 51  fail=  0  p95=    12.6 ms  max=  2011.5 ms
+20:39:49  req= 50  fail=  0  p95=    12.3 ms  max=    12.5 ms
+20:39:50  req= 50  fail=  0  p95=    12.1 ms  max=    12.4 ms
+20:39:51  req= 50  fail=  0  p95=    12.0 ms  max=    12.8 ms
+20:39:52  req= 50  fail=  0  p95=    12.4 ms  max=    12.9 ms
+20:39:53  req= 50  fail=  0  p95=    12.7 ms  max=    13.3 ms
+20:39:54  req= 50  fail=  0  p95=    12.9 ms  max=    13.3 ms
+20:39:55  req= 50  fail=  0  p95=    12.8 ms  max=    13.0 ms
+20:39:56  req= 50  fail=  0  p95=    12.6 ms  max=    12.8 ms
+20:39:57  req= 50  fail=  0  p95=    12.9 ms  max=    13.1 ms
+20:39:58  req= 50  fail=  0  p95=    12.9 ms  max=    13.2 ms
+20:39:59  req= 49  fail=  0  p95=    13.1 ms  max=    13.3 ms
+20:40:00  req= 50  fail=  0  p95=    13.1 ms  max=    13.3 ms
+20:40:01  req= 51  fail=  0  p95=    13.7 ms  max=  2013.3 ms
+20:40:02  req= 50  fail=  0  p95=    12.7 ms  max=    13.0 ms
+20:40:03  req= 50  fail=  0  p95=    13.1 ms  max=    14.0 ms
+20:40:04  req= 50  fail=  0  p95=    12.1 ms  max=    12.3 ms
+20:40:05  req= 50  fail=  0  p95=    12.0 ms  max=    12.4 ms
+20:40:06  req= 50  fail=  0  p95=    12.9 ms  max=    12.9 ms
+20:40:07  req= 50  fail=  0  p95=    12.8 ms  max=    12.9 ms
+20:40:08  req= 50  fail=  0  p95=    12.3 ms  max=    12.5 ms

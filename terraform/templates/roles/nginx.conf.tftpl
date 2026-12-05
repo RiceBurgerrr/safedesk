@@ -1,9 +1,12 @@
 # SafeDesk lb — TLS 종료, HTTP→HTTPS 301, Round Robin + max_fails, 공개 정보만 캐시
 # 익명성: 접근 로그에 클라이언트 IP를 남기지 않고, 접수번호 경로는 가린다
 
+# S1(12/05) 개선: fail_timeout 10s → 30s
+#   개선 전: 죽은 노드를 10초마다 실제 사용자 요청으로 재확인 → 약 13초마다 1명이 2초 지연 (evidence/s1/before-*)
+#   대가: 살아난 노드가 다시 트래픽을 받기까지 최대 30초
 upstream safedesk_app {
-    server ${web01_ip}:8000 max_fails=2 fail_timeout=10s;
-    server ${web02_ip}:8000 max_fails=2 fail_timeout=10s;
+    server ${web01_ip}:8000 max_fails=2 fail_timeout=30s;
+    server ${web02_ip}:8000 max_fails=2 fail_timeout=30s;
     keepalive 16;
 }
 
@@ -51,8 +54,10 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;         # 앱이 받아서 솔트 해시로만 저장
     proxy_set_header X-Forwarded-Proto https;
-    proxy_connect_timeout 2s;
-    proxy_read_timeout 10s;
+    # S1(12/05) 개선: 연결 2s → 0.3s (내부망 연결은 1ms 이내, 0.3초 안에 안 되면 죽은 노드),
+    #                 응답 10s → 3s (앱 p99 약 20ms). 개선 전 최대 지연 10.01s
+    proxy_connect_timeout 300ms;
+    proxy_read_timeout 3s;
     # 한 노드가 죽으면 같은 요청을 다른 노드로 (failover 시 사용자 에러 최소화)
     proxy_next_upstream error timeout http_502 http_503 http_504;
     proxy_next_upstream_tries 2;

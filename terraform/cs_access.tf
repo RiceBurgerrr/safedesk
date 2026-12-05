@@ -1,27 +1,24 @@
 # 외부 경계: 포트포워딩 / 인바운드 방화벽 / 아웃바운드(egress) 방화벽
 # 기준 문서: docs/network.md 1절
 
-# provider 0.5.0 에서 cloudstack_network 의 source NAT IP 가 null 로 오는 버그 우회:
-# 자동 할당된 Source NAT 공인 IP 를 data source 로 조회 (교수님 레포 w3 패턴)
-# 알려진 동작: VM 에 변경이 있으면 이 조회가 apply 시점으로 미뤄져 IP 가 "known after apply"가 되고,
-# 이를 참조하는 port_forward·firewall 이 교체(-/+)로 잡힌다. 같은 IP 로 수 초 내 재생성되므로 감수.
-data "cloudstack_ipaddress" "source_nat" {
-  filter {
-    name  = "zone_name"
-    value = var.zone_name
-  }
-
-  filter {
-    name  = "is_source_nat"
-    value = "true"
-  }
+# 서비스·관리 진입용 공인 IP — 자원으로 따로 받아 고정한다 (12/05 변경)
+#
+# 이전 방식: 라우터의 Source NAT IP를 data source로 조회(provider 0.5.0의 source_nat_ip null 버그 우회).
+#   그 조회가 VM에 depends_on 이라, VM을 하나만 바꿔도 조회가 apply로 미뤄지고
+#   → port_forward·firewall 이 매번 교체(-/+)됨 → 교체 중 외부 접속 단절,
+#   12/04 VM 3대 동시 교체 때 "Failed to apply port forwarding rule"(530) 발생 (docs/verification.md)
+# 지금 방식: IP 자체를 Terraform 자원으로 소유 → 규칙은 이 IP에 고정, web·db 등 교체와 무관.
+#   lb·bastion 을 교체할 때만 해당 포워딩 대상(virtual_machine_id)이 바뀐다.
+# depends_on: 첫 VM이 떠서 네트워크(가상 라우터)가 Implemented 된 뒤에 IP를 연결 (생성 순서만 보장, 교체 연쇄 없음)
+resource "cloudstack_ipaddress" "service" {
+  network_id = cloudstack_network.main.id
 
   depends_on = [cloudstack_instance.vm]
 }
 
 # E1·E2: 서비스 → lb,  E3: 관리 SSH → bastion
 resource "cloudstack_port_forward" "this" {
-  ip_address_id = data.cloudstack_ipaddress.source_nat.id
+  ip_address_id = cloudstack_ipaddress.service.id
 
   forward {
     protocol           = "tcp"
@@ -46,7 +43,7 @@ resource "cloudstack_port_forward" "this" {
 }
 
 resource "cloudstack_firewall" "ingress" {
-  ip_address_id = data.cloudstack_ipaddress.source_nat.id
+  ip_address_id = cloudstack_ipaddress.service.id
 
   # E1·E2: 서비스
   rule {

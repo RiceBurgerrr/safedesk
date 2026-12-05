@@ -117,3 +117,22 @@ k6 실측(조회 p95 12.6 ms, 앱 측은 lb·네트워크 시간이 빠져 더 �
 
 **규모가 커질 때 (보고서 ⑦)**: 천안캠 통합 시 약 100 RPS(docs/requirements.md) → 현 구성으로 충분.
 캐시를 못 타는 트래픽(조회·접수)이 크게 늘면 **web부터 확장** — Scale Up(Small → Medium) 또는 Scale Out(web03, lb upstream 추가). 자원 2배 증설로 둘 다 가능
+
+## 3. 장애 대응 — S1 web 노드 장애 → failover (12/05)
+
+상세·타임라인·포스트모템: `scenarios/s1-failover/README.md` / 원본: `evidence/s1/`
+
+조건: bastion → lb, k6 steady 50 RPS 5분, 시작 60초 후 web01 전원 강제 차단 (`run.sh`로 자동화, 주입 성공 확인 포함)
+
+| 지표 | 개선 전 (20:39:08 주입) | 개선 후 (20:52:17 주입) |
+|---|---|---|
+| 사용자 에러 | 0 / 15,006 | 0 / 15,006 |
+| p95 / p99 | 13.2 / 14.0 ms | 13.0 / 14.1 ms |
+| 최대 지연 | 10.01 s | 3.01 s |
+| > 500 ms (SLO 초과) | 32건 | 1건 |
+| 죽은 노드 재확인 | 13초마다 2.01 s | 31초마다 0.31 s |
+| 알림 AppDown / NodeDown | +50 s / +80 s | +56 s / +86 s |
+
+개선: nginx `proxy_connect_timeout 2s→300ms`, `proxy_read_timeout 10s→3s`, `fail_timeout 10s→30s`
+복구(코드로 재생성): web01 약 2분 2초(사용자 영향 없음) / lb 약 2분 2초(**전체 중단 — lb SPOF**) — `evidence/s1/recovery-1205.md`
+트레이드오프: 복구된 노드가 다시 투입되기까지 최대 30초
