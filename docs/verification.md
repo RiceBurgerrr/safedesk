@@ -136,3 +136,16 @@ k6 실측(조회 p95 12.6 ms, 앱 측은 lb·네트워크 시간이 빠져 더 �
 개선: nginx `proxy_connect_timeout 2s→300ms`, `proxy_read_timeout 10s→3s`, `fail_timeout 10s→30s`
 복구(코드로 재생성): web01 약 2분 2초(사용자 영향 없음) / lb 약 2분 2초(**전체 중단 — lb SPOF**) — `evidence/s1/recovery-1205.md`
 트레이드오프: 복구된 노드가 다시 투입되기까지 최대 30초
+
+## 4. 백업 복구 — RPO/RTO (12/07)
+
+상세·타임라인·포스트모템: `scenarios/backup-restore/README.md` / 원본: `evidence/backup/`
+
+| 지표 | 값 |
+|---|---|
+| RPO 실측 | 182 s (설계 최대 15분) — 백업 이후 신고 1건 유실 |
+| 복구 작업 | 2 s (createdb + pg_restore, 10 KB) + 서비스 복귀 2 s |
+| 사용자 체감 장애 | 34 s (훈련용 고정 판단 30 s 포함) |
+| 현실적 RTO | 알림 약 1분 + 운영자 판단 + 4 s |
+
+발견: 오래 쉰 뒤 첫 신고 접수 500 (끊긴 풀 커넥션) → 재현(DB 재시작 후 500×4) → `check_connection` 적용·web 순차 교체 배포 → 같은 재현에서 201×4 확인

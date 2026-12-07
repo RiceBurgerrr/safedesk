@@ -25,7 +25,10 @@ from .security import Cipher, ip_hash, new_receipt
 S = Settings()
 LOG = logging_json.setup(S.log_path)
 CIPHER = Cipher(S.enc_key, S.encryption_enabled)
-POOL = ConnectionPool(S.database_url, min_size=1, max_size=10, open=False)
+# check: 커넥션을 꺼낼 때마다 살아있는지 확인(왕복 1회, 내부망 1 ms 미만)
+# 12/07 백업 복구 훈련 중 발견 — 오래 쉰 뒤 첫 요청이 끊긴 커넥션을 받아 POST 500 (노드마다 1회, ai-log #13)
+POOL = ConnectionPool(S.database_url, min_size=1, max_size=10, open=False,
+                      check=ConnectionPool.check_connection)
 R = redis.Redis.from_url(S.redis_url, socket_timeout=1, socket_connect_timeout=1)
 
 REQS = Counter("safedesk_http_requests_total", "HTTP 요청 수", ["method", "route", "status"])

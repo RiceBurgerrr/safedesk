@@ -1,0 +1,23 @@
+21:09:50 백업 주기 회피: 480초 대기
+21:17:55 최신 백업: safedesk-20261207T121501Z.dump (완료 21:15:02, 10074 bytes)
+  backup.log: 20261207T114501Z ok size=10074 dur=.916570362s
+  backup.log: 20261207T120001Z ok size=10074 dur=.991795384s
+  backup.log: 20261207T121501Z ok size=10074 dur=1.057496524s
+21:17:57 백업 시점 이후 상태 — reports 15건
+  POST: 500 500 201 
+21:17:58 사고 직전 — reports 16건 (백업 후 +1)
+21:18:04 사고 주입: dropdb --force safedesk
+21:18:05 확인: safedesk DB 없음 — 주입 성공
+21:18:06 탐지: /healthz 5xx 확인
+21:18:36 복구 시작: createdb + pg_restore (safedesk-20261207T121501Z.dump)
+21:18:38 pg_restore 완료 (2초)
+21:18:40 서비스 복귀: /healthz 200
+== 결과 ==
+백업 완료 → 사고:  182초  ← 실측 RPO (데이터 유실 구간)
+유실 데이터:        reports 1건 (사고 직전 16 → 복구 후 15, 백업 시점 15)
+사고 → 복구 시작:   32초  (탐지+판단, 훈련에선 503 확인 후 30초로 고정)
+복구 작업:          2초  (createdb + pg_restore, 10074 bytes)
+복구 → 서비스 복귀: 2초
+총 RTO(사고→복귀):  36초
+probe 5xx 구간:     0초
+설계 목표: RPO ≤ 15분(백업 주기) / BackupStale 알림 30분
