@@ -28,6 +28,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o Dpkg::Options::=--force-
 
 install -m 0644 $S/loki.yml /etc/loki/config.yml
 install -d -o loki /var/lib/loki && install -d /etc/loki/rules/fake
+install -m 0644 $S/loki-rules.yml /etc/loki/rules/fake/safedesk.yml   # S4: 로그 기반 보안 알림
 systemctl enable loki && systemctl restart loki
 
 install -m 0644 $S/grafana-datasources.yml /etc/grafana/provisioning/datasources/safedesk.yaml

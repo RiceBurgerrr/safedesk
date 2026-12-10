@@ -1,0 +1,15 @@
+== [before] 2026-12-10 11:05:13 주입
+-- 1. Loki에 저장된 시크릿 로그 (SAFEDESK_DUMMY_ 검색)
+  +   0s web02   safedesk-app {"ts":"2026-12-10T11:05:13Z","level":"ERROR","event":"startup_config_dump","node":"web02","msg":"db pool init failed, env: PAYMENT_API_KEY=SAFEDESK_DUMMY_666e66bfd36d64798b74ab93"}
+-- 2. ufw 차단 로그 (전 호스트)
+  +  14s db      ufw          2026-12-10T11:05:25.376348+00:00 db kernel: [UFW BLOCK] IN=ens3 OUT= MAC=02:01:04:a4:00:07:02:01:04:a4:00:0d:08:00 SRC=192.168.0.22 DST=192.168.0.41 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=26411 DF PROTO=
+  +  14s db      ufw          2026-12-10T11:05:26.435244+00:00 db kernel: [UFW BLOCK] IN=ens3 OUT= MAC=02:01:04:a4:00:07:02:01:04:a4:00:0d:08:00 SRC=192.168.0.22 DST=192.168.0.41 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=26412 DF PROTO=
+  +  14s db      ufw          2026-12-10T11:05:27.459150+00:00 db kernel: [UFW BLOCK] IN=ens3 OUT= MAC=02:01:04:a4:00:07:02:01:04:a4:00:0d:08:00 SRC=192.168.0.22 DST=192.168.0.41 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=26413 DF PROTO=
+  +  16s bastion ufw          2026-12-10T11:05:28.386885+00:00 bastion kernel: [UFW BLOCK] IN=ens3 OUT= MAC=02:01:04:a4:00:04:02:01:04:a4:00:0d:08:00 SRC=192.168.0.22 DST=192.168.0.5 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=45409 DF PR
+  +  16s bastion ufw          2026-12-10T11:05:29.443236+00:00 bastion kernel: [UFW BLOCK] IN=ens3 OUT= MAC=02:01:04:a4:00:04:02:01:04:a4:00:0d:08:00 SRC=192.168.0.22 DST=192.168.0.5 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=45410 DF PR
+  +  17s bastion ufw          2026-12-10T11:05:30.467526+00:00 bastion kernel: [UFW BLOCK] IN=ens3 OUT= MAC=02:01:04:a4:00:04:02:01:04:a4:00:0d:08:00 SRC=192.168.0.22 DST=192.168.0.5 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=45411 DF PR
+-- 3. Alertmanager 알림 (S4 관련)
+  (없음)
+-- 4. web02 ufw 기본 정책
+Default: deny (incoming), allow (outgoing), disabled (routed)
+== 판정: Loki 원값 저장 1건 / 결과 → evidence/s4/before-*.txt

@@ -60,23 +60,7 @@ write_files:
   - path: /usr/local/bin/clock-offset.sh
     permissions: "0755"
     content: |
-      #!/bin/sh
-      set -u
-      REF="https://www.google.com"
-      CSV=/var/log/safedesk/clock-offset.csv
-      PROM=/var/lib/prometheus/node-exporter/clock_offset.prom
-      mkdir -p /var/log/safedesk
-      [ -f "$CSV" ] || echo "local_epoch,ref_epoch,offset_s" > "$CSV"
-      hdr=$(curl -sSI --max-time 10 "$REF" | tr -d '\r' | awk -F': ' 'tolower($1)=="date"{print $2}')
-      now=$(date -u +%s)
-      if [ -z "$hdr" ]; then
-        echo "$now,,ERR" >> "$CSV"
-        exit 0
-      fi
-      ref=$(date -u -d "$hdr" +%s)
-      off=$((now - ref))
-      echo "$now,$ref,$off" >> "$CSV"
-      printf '# HELP safedesk_clock_offset_seconds local clock minus HTTPS Date header\n# TYPE safedesk_clock_offset_seconds gauge\nsafedesk_clock_offset_seconds %s\nsafedesk_clock_offset_last_check_timestamp_seconds %s\n' "$off" "$now" > "$PROM.tmp" && mv "$PROM.tmp" "$PROM"
+      ${indent(6, clock_offset)}
   - path: /etc/cron.d/safedesk-clock
     permissions: "0644"
     content: |
@@ -93,7 +77,7 @@ write_files:
 
 runcmd:
   - [ufw, default, deny, incoming]
-  - [ufw, default, allow, outgoing]
+  - [ufw, default, deny, outgoing]   # S4 개선: 허용 목록 밖 egress 차단·기록 (roles.tf out_*)
 %{ for r in ufw_rules ~}
   - "ufw ${r}"
 %{ endfor ~}
@@ -109,3 +93,7 @@ runcmd:
   - [bash, /opt/safedesk/setup.sh]
 %{ endif ~}
   - [bash, /opt/safedesk/agent.sh]
+  # 구축 끝 → 운영 단계 egress로 좁힘 (443 삭제, 이후 패키지는 80 보안 업데이트만)
+%{ for r in egress_lockdown ~}
+  - "ufw ${r}"
+%{ endfor ~}

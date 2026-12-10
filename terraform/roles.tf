@@ -52,15 +52,49 @@ locals {
     )
   }
 
-  # NTP (docs/network.md 5절, 11/29 결정 A안):
-  #   외부 NTP는 mon만. 나머지는 mon을 시간 서버로 쓰고, 외부 123/udp는 호스트에서 차단.
-  #   (CloudStack egress는 네트워크 단위라 123/udp를 열면 모든 VM에 열린다 → ufw outgoing으로 좁힘)
-  ufw_out_rules = {
-    for name, _ in var.vms : name => name == "mon" ? [] : [
-      "allow out proto udp to ${local.ip.mon} port 123",
-      "deny out proto udp to any port 123",
-    ]
+  # 호스트 egress 허용 목록 (S4 개선, 12/10) — ufw default deny outgoing 위에 허용만 추가
+  #   공통: DNS·DHCP(임대 갱신 — 막으면 IP를 잃음)·80(Ubuntu 보안 업데이트, 서명 검증)
+  #   443: 구축 단계(apt·pip·Grafana 저장소·k6)에만 열고 cloud-init 마지막에 삭제 (egress_lockdown)
+  #   NTP A안(docs/network.md 5절): 외부 123은 mon만, 나머지는 mon만
+  #   내부: 역할 간 통신 표(docs/network.md 2절)의 반대 방향을 그대로 옮김
+  out_common = [
+    "allow out proto udp to any port 53",
+    "allow out proto tcp to any port 53",
+    "allow out proto udp to any port 67",
+    "allow out proto tcp to any port 80",
+    "allow out proto tcp to any port 443",
+  ]
+  out_to_mon = [
+    "allow out proto udp to ${local.ip.mon} port 123",
+    "allow out proto tcp to ${local.ip.mon} port 3100",
+  ]
+  out_role = {
+    bastion = concat(
+      [for name, addr in local.ip : "allow out proto tcp to ${addr} port 22" if name != "bastion"],
+      ["allow out proto tcp to ${local.ip.lb} port 80,443"], # k6 부하 테스트
+    )
+    lb    = ["allow out proto tcp to ${local.ip.web01} port 8000", "allow out proto tcp to ${local.ip.web02} port 8000"]
+    web01 = ["allow out proto tcp to ${local.ip.db} port 5432", "allow out proto tcp to ${local.ip.cache} port 6379"]
+    web02 = ["allow out proto tcp to ${local.ip.db} port 5432", "allow out proto tcp to ${local.ip.cache} port 6379"]
+    db    = []
+    cache = []
+    mon = concat(
+      ["allow out proto udp to any port 123"], # 외부 NTP는 mon만
+      [for name, addr in local.ip : "allow out proto tcp to ${addr} port 9100" if name != "mon"],
+      [
+        "allow out proto tcp to ${local.ip.lb} port 9113",
+        "allow out proto tcp to ${local.ip.db} port 9187",
+        "allow out proto tcp to ${local.ip.db} port 22", # 15분 백업 pull
+        "allow out proto tcp to ${local.ip.cache} port 9121",
+        "allow out proto tcp to ${local.ip.web01} port 8000",
+        "allow out proto tcp to ${local.ip.web02} port 8000",
+      ],
+    )
   }
+  ufw_out_rules = {
+    for name, _ in var.vms : name => concat(local.out_common, name == "mon" ? [] : local.out_to_mon, local.out_role[name])
+  }
+  egress_lockdown = ["delete allow out proto tcp to any port 443"]
 
   # ---------------------------------------------------------------------------
   # 역할별 서비스 (cloud-init 으로 설치까지 → destroy/apply 한 번에 서비스까지 재현)
@@ -131,6 +165,7 @@ locals {
     { path = "${local.mon_stage}/alerts.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/alerts.yml")) },
     { path = "${local.mon_stage}/alertmanager.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/alertmanager.yml")) },
     { path = "${local.mon_stage}/loki.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/loki.yml")) },
+    { path = "${local.mon_stage}/loki-rules.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/loki-rules.yml")) },
     { path = "${local.mon_stage}/grafana-datasources.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/grafana-datasources.yml")) },
     { path = "${local.mon_stage}/grafana-dashboards.yml", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/grafana-dashboards.yml")) },
     { path = "${local.mon_stage}/dashboard-safedesk.json", permissions = "0644", content = base64gzip(file("${local.roles_dir}/mon/dashboard-safedesk.json")) },
@@ -163,7 +198,7 @@ locals {
         {
           path        = "/etc/nginx/sites-available/safedesk"
           permissions = "0644"
-          content     = base64gzip(templatefile("${local.roles_dir}/nginx.conf.tftpl", { web01_ip = local.ip.web01, web02_ip = local.ip.web02 }))
+          content     = base64gzip(templatefile("${local.roles_dir}/nginx.conf.tftpl", { web01_ip = local.ip.web01, web02_ip = local.ip.web02, network_cidr = var.network_cidr }))
         },
         { path = "/opt/safedesk/setup.sh", permissions = "0700", content = base64gzip(file("${local.roles_dir}/lb-setup.sh")) },
       ] :
@@ -208,16 +243,18 @@ locals {
 
   user_data = {
     for name, vm in var.vms : name => templatefile("${path.module}/templates/base.cloudinit.tftpl", {
-      hostname       = name
-      ssh_keys       = concat(var.ssh_public_keys, local.extra_ssh_keys[name])
-      ufw_rules      = local.ufw_rules[name]
-      ufw_out_rules  = local.ufw_out_rules[name]
-      ntp_server     = name == "mon"
-      ntp_upstream   = local.ip.mon
-      network_cidr   = var.network_cidr
-      extra_packages = local.role_packages[local.role[name]]
-      extra_files    = concat(local.node_files[name], local.agent_files[name])
-      run_setup      = length(local.node_files[name]) > 0
+      hostname        = name
+      ssh_keys        = concat(var.ssh_public_keys, local.extra_ssh_keys[name])
+      ufw_rules       = local.ufw_rules[name]
+      ufw_out_rules   = local.ufw_out_rules[name]
+      egress_lockdown = local.egress_lockdown
+      ntp_server      = name == "mon"
+      ntp_upstream    = local.ip.mon
+      network_cidr    = var.network_cidr
+      extra_packages  = local.role_packages[local.role[name]]
+      extra_files     = concat(local.node_files[name], local.agent_files[name])
+      run_setup       = length(local.node_files[name]) > 0
+      clock_offset    = file("${local.roles_dir}/clock-offset.sh")
     })
   }
 }

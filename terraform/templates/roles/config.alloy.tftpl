@@ -9,7 +9,23 @@ local.file_match "logs" {
 
 loki.source.file "logs" {
   targets    = local.file_match.logs.targets
+  forward_to = [loki.process.mask.receiver]
+}
+
+// S4 개선(12/10): 시크릿으로 보이는 값은 호스트를 떠나기 전에 가림
+//   Loki는 1년 보관 → 원값이 저장되면 로그 열람 권한 = 시크릿 열람 권한이 됨
+//   키 이름은 남겨 탐지(SecretInLogs)·조사는 가능하게, 값(캡처 그룹)만 ****
+loki.process "mask" {
   forward_to = [loki.write.mon.receiver]
+
+  stage.replace {
+    expression = "SAFEDESK_DUMMY_([0-9A-Za-z_]+)"
+    replace    = "****"
+  }
+  stage.replace {
+    expression = "(?i)(?:api_key|secret|password|passwd|token)\\s*[=:]\\s*([^\\s\",}]+)"
+    replace    = "****"
+  }
 }
 
 loki.write "mon" {

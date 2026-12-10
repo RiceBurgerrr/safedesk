@@ -1,0 +1,22 @@
+# Loki ruler (S4 개선, 12/10) — 로그 기반 보안 알림 → Alertmanager
+# 평가 주기 1분. 시크릿 값은 Alloy에서 이미 ****로 가려져 들어옴(config.alloy.tftpl) → '가려진 흔적'을 탐지
+groups:
+  - name: safedesk-security
+    rules:
+      - alert: SecretInLogs
+        expr: 'sum by (host, job) (count_over_time({job=~".+"} |~ "SAFEDESK_DUMMY_|[=:] ?\\*\\*\\*\\*" [2m])) > 0'
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.host }}의 {{ $labels.job }} 로그에 시크릿 형태 값 (마스킹됨) — 유출 경로 조사·키 교체"
+      # 허용 목록 밖 외부/내부 egress 차단. 80·443은 업데이트 잡음이 섞여 알림 대신 대시보드로만
+      - alert: EgressBlocked
+        expr: 'sum by (host) (count_over_time({job="ufw"} |= "UFW BLOCK" |= "IN= OUT=" !~ "DPT=(80|443) " [2m])) > 0'
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.host }}에서 허용 목록 밖 외부 연결 시도 차단 — 침해 의심, 격리 검토"
+      # 내부 주소에서 들어오다 막힌 연결 = 다른 VM이 횡이동 시도
+      - alert: LateralBlocked
+        expr: 'sum by (host) (count_over_time({job="ufw"} |= "UFW BLOCK" |~ "IN=\\S+ OUT= " |~ "SRC=192\\.168\\.0\\." [2m])) > 0'
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.host }}로 내부 다른 VM의 비허용 접속 시도"

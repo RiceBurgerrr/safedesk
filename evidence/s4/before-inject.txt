@@ -1,0 +1,10 @@
+t_start=1796900713
+dummy_sha256_12=5171f3040e60
+leak_written=1796900713
+egress-c2 dst=203.0.113.10:4444 rc=124 3.0s
+egress-c2 dst=203.0.113.10:4444 rc=124 3.0s
+egress-c2 dst=203.0.113.10:4444 rc=124 3.0s
+egress-443 dst=203.0.113.10:443 rc=124 3.0s
+lateral-db-ssh dst=192.168.0.41:22 rc=124 3.0s
+lateral-bastion-ssh dst=192.168.0.5:22 rc=124 3.0s
+t_end=1796900731

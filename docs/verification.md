@@ -149,3 +149,17 @@ k6 실측(조회 p95 12.6 ms, 앱 측은 lb·네트워크 시간이 빠져 더 �
 | 현실적 RTO | 알림 약 1분 + 운영자 판단 + 4 s |
 
 발견: 오래 쉰 뒤 첫 신고 접수 500 (끊긴 풀 커넥션) → 재현(DB 재시작 후 500×4) → `check_connection` 적용·web 순차 교체 배포 → 같은 재현에서 201×4 확인
+
+## 5. 보안 사고 — S4 시크릿 유출 + 비정상 egress (12/10)
+
+상세·타임라인·플레이북·포스트모템: `scenarios/s4-secret-egress/README.md` / 원본: `evidence/s4/`
+
+| 지표 | 개선 전 | 개선 후 |
+|---|---|---|
+| Loki 시크릿 원값 저장 | 1건 | 0건 (`****`) |
+| web02 비허용 egress | 호스트 통과·기록 0 | 출발지 차단·기록 |
+| 알림 | 0건 | SecretInLogs·EgressBlocked +8 s |
+| 외부 `/healthz` | 200 | 403 |
+
+배포: 7대 `-replace` apply 51초 (user_data는 in-place라 `-replace` 필수 — ai-log #14)
+발견: 자체 시계 측정 스크립트의 외부 HTTPS가 ufw 로그 한도를 소진해 사고 기록 누락 → chrony 기준으로 교체, 다음 주기 차단 0건 (ai-log #15)

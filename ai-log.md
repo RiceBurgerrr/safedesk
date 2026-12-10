@@ -33,7 +33,7 @@
 | 정적분석 커버리지 확인 (도구가 실제로 몇 개 규칙을 적용했는지) | docs/static-analysis.md 3절 |
 | 일부러 어긴 코드로 정책 시험 | tests/policy/ |
 
-**통계** (12/07 기준): 13건 — ✅ 2 · 🔧 8 · ❌ 3
+**통계** (12/10 기준): 15건 — ✅ 2 · 🔧 9 · ❌ 4
 
 ## 요약
 
@@ -52,6 +52,8 @@
 | 11 | 12/04 | 지연 히스토그램·에러율 패널 | 🔧 | 구간 설계가 실제 지연보다 거침(p95 9.5ms 고정) + 5xx 없을 때 No data — 부하 테스트 중 발견 |
 | 12 | 12/05 | S1 장애 주입 결과 판단 | ❌ | 'Broken pipe = 주입 성공'·'측정 구간 5~10초' 두 번 오판 — 데이터로 정정 |
 | 13 | 12/07 | 앱 DB 커넥션 풀 | 🔧 | 꺼낼 때 연결 확인 누락 → 오래 쉰 뒤 첫 신고 POST 500 — 백업 복구 훈련 중 발견 |
+| 14 | 12/10 | S4 배포 plan 예측 | ❌ | user_data 변경이면 VM 교체라고 예측 → 실제 in-place(cloud-init 재실행 안 됨) — 사용자가 plan 숫자로 발견 |
+| 15 | 12/10 | 시계 오차 측정 스크립트 | 🔧 | 외부 HTTPS 의존 → egress 잠금 후 10분마다 차단 로그로 ufw 로그 한도 소진, 측정도 조용히 실패 |
 
 ---
 
@@ -252,3 +254,29 @@
 - **조치**: `check=ConnectionPool.check_connection` 추가(꺼낼 때마다 확인, 내부망 1 ms 미만) → web01 → web02 순차 `-replace`로 무중단 배포 → DB 재시작 후 같은 재현으로 확인
 - **근거**: `scenarios/backup-restore/README.md` '발견', `evidence/backup/restore-run.txt`
 - **교훈**: 부하 테스트는 "계속 쓰이는 연결"만 검증한다. **쉬었다가 다시 오는 요청**(야간·주말 뒤 첫 신고)과 **의존 서비스 재시작**은 별도 시나리오로 확인해야 드러난다
+
+---
+
+## #14 user_data만 바뀌면 VM이 교체된다고 예측 — 실제는 in-place (❌)
+
+- **목적**: S4 개선(ufw egress 허용 목록·Alloy 마스킹·Loki 룰)을 7대 전체에 배포
+- **AI 출력**: "plan 요약이 `7 to add, 0 to change, 7 to destroy`인지 확인하고 apply"
+- **검증 방법**: 사용자가 plan 요약을 예측과 대조 → `0 to add, 7 to change, 0 to destroy`
+- **판정**: ❌ CloudStack 프로바이더는 `user_data` 변경을 **그 자리 수정**으로 처리. cloud-init은 첫 부팅에만 실행되므로 apply가 "성공"해도 서버 설정은 개선 전 그대로 → S4 개선 후 측정이 무효가 될 뻔함
+- **조치**: 계획 폐기 → `-replace` 7개로 재계획 → `7 to add, 1 to change(포트포워딩 대상 VM ID), 7 to destroy` 확인 후 apply (51초). 앱 수정 배포(12/05·12/07)에서 이미 `-replace`를 쓰고 있었는데 같은 원리를 놓침
+- **근거**: `docs/verification.md` 5절, 대화 기록
+- **교훈**: plan을 실행 전에 **예측과 숫자로 대조**한다. "성공"한 apply가 실제 변경을 보장하지 않는다 — 설정 변경 후에는 서버에서 직접 확인(`ufw status`, 403 응답 등)
+
+---
+
+## #15 시계 오차 측정이 외부 HTTPS에 의존 — egress 잠금 후 탐지를 가림 (🔧)
+
+- **목적**: NTP 드리프트 측정(11/20, NTP 결정 근거) — 10분마다 시계 오차를 기록하고 `ClockSkew` 알림
+- **AI 출력**: `clock-offset.sh` — google.com HTTPS 응답의 Date 헤더와 로컬 시계를 비교 (전 VM, cron 10분)
+- **검증 방법**: S4 개선 후 실행 결과에서 **전 VM이 같은 시각에 142.251.x.x:443으로 나가다 차단**(호스트마다 정확히 10건) → 분 단위 집계로 10분 주기 확인 → 같은 시각 journal에 `CRON ... clock-offset.sh`
+- **판정**: 🔧 두 가지 문제
+  1. ufw 로그는 **분당 3건·묶음 10건**으로 제한 → 이 스크립트가 묶음 10건을 소진해 **사고 시 web02의 443·횡이동 시도가 차단은 됐으나 기록되지 않음** (4444 3건만 기록)
+  2. 443이 막힌 뒤로 측정이 **조용히 실패** (CSV에 ERR, 메트릭은 옛 값 유지 → `ClockSkew`가 영원히 안 뜸)
+- **조치**: 기준을 chrony로 변경(`chronyc -c tracking`, 일반 VM은 mon·mon은 외부 pool) — 외부 HTTPS 제거. 스크립트를 `templates/roles/clock-offset.sh`로 분리, 운영 VM에는 즉시 반영 후 다음 cron 주기 차단 0건 확인
+- **근거**: `evidence/s4/after-result.txt` 2b, `scenarios/s4-secret-egress/README.md`
+- **교훈**: egress를 허용 목록으로 바꿀 때는 **우리가 넣은 스크립트·에이전트의 외부 통신부터 목록화**해야 한다. 그리고 측정 스크립트는 실패를 **알려야** 한다(조용한 실패 금지)

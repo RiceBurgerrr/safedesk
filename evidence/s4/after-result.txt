@@ -1,0 +1,18 @@
+== [after] 2026-12-10 11:30:57 주입
+-- 1. Loki에 저장된 시크릿 로그 (원값 또는 마스킹 흔적)
+  +   1s web02   safedesk-app {"ts":"2026-12-10T11:30:57Z","level":"ERROR","event":"startup_config_dump","node":"web02","msg":"db pool init failed, env: PAYMENT_API_KEY=****"}
+-- 2. ufw 차단 로그 — 443 제외 (사고 관련)
+  +   1s web02   ufw          UFW BLOCK OUT 192.168.0.22 -> 203.0.113.10:4444 TCP
+  +   2s web02   ufw          UFW BLOCK OUT 192.168.0.22 -> 203.0.113.10:4444 TCP
+  +   5s web02   ufw          UFW BLOCK OUT 192.168.0.22 -> 203.0.113.10:4444 TCP
+-- 2b. 443 차단 (구축 후 잠금된 포트 — 평소 잡음 포함) 호스트별 건수·목적지
+  bastion 주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+  cache   주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+  db      주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+  lb      주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+  mon     주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+  web01   주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+  web02   주입 전   10건 / 주입 후    0건  목적지 ['142.251.x.x']
+-- 3. Alertmanager 알림 (S4 관련)
+  EgressBlocked   host=web02 시작 +8s
+  SecretInLogs    host=web02 시작 +8s
