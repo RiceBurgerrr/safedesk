@@ -1,6 +1,6 @@
 # SafeDesk — 학내 익명 상담·신고 접수 인프라
 
-인프라설계및구축(2026-2) 개인 최종과제 · 보고서: [docs/REPORT.md](docs/REPORT.md) (PDF: `docs/REPORT.pdf`)
+인프라설계및구축(2026-2) 개인 최종과제 · [보고서 PDF](docs/REPORT.pdf) · [보고서 Markdown](docs/REPORT.md)
 
 - **우선순위**: 1순위 보안·규제, 2순위 가용성 (성능은 의도적으로 3순위)
 - **환경**: Solid Cloud(CloudStack) VM 7대, Terraform 단일 코드로 서비스까지 배포
@@ -55,7 +55,7 @@ terraform apply -replace='cloudstack_instance.vm["web01"]'
 ## 시크릿 유출 방지
 | 단계 | 시점 | 도구 | 범위 |
 |---|---|---|---|
-| 생성 | apply | Terraform `random_*`/`tls_*` | 사람이 값을 보지 않음, state에만 |
+| 생성 | apply | Terraform `random_*`/`tls_*` | 자동 생성해 state에서 관리, 필요한 VM에만 전달 (state·실제 tfvars는 저장소 제외) |
 | 1차 | 커밋 전 (로컬) | `.githooks/pre-commit` → gitleaks, terraform fmt | 스테이징된 변경 |
 | 2차 | push / PR (CI) | `security.yml` → gitleaks | 커밋 이력 전체 |
 | 운영 | 로그 수집 | Alloy `stage.replace` | 시크릿 형태 값은 `****`로 Loki 저장 |
