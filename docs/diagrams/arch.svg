@@ -9,7 +9,7 @@
 
   <!-- title -->
   <text x="30" y="44" font-size="24" font-weight="800" fill="#1d2433">SafeDesk 인프라 아키텍처</text>
-  <text x="30" y="68" font-size="13.5" fill="#5a6478">학내 익명 상담·신고 접수 · Solid Cloud · Terraform 배포 · 6 VM / 8 vCPU / 16 GB (계정 한도 내)</text>
+  <text x="30" y="68" font-size="13.5" fill="#5a6478">학내 익명 상담·신고 접수 · Solid Cloud · Terraform 배포 · 7 VM / 9 vCPU / 18 GB (증설 한도 16 vCPU 내) · 12/10 기준</text>
 
   <!-- actors -->
   <rect x="30" y="170" width="200" height="86" rx="10" fill="#eef3fb" stroke="#1f5fbf" stroke-width="1.6"/>
@@ -33,11 +33,11 @@
   <line x1="304" y1="384" x2="450" y2="384" stroke="#d9dee7"/>
   <text x="304" y="404" font-size="11.5" fill="#1d2433">포워딩</text>
   <text x="304" y="421" font-size="11.5" fill="#5a6478">· 80·443 → lb</text>
-  <text x="304" y="438" font-size="11.5" fill="#5a6478">· 2222 → mon:22</text>
+  <text x="304" y="438" font-size="11.5" fill="#5a6478">· 2222 → bastion:22</text>
   <text x="304" y="460" font-size="11.5" fill="#1d2433">방화벽</text>
   <text x="304" y="477" font-size="11.5" fill="#5a6478">· SSH는 VPN SNAT만</text>
   <text x="304" y="499" font-size="11.5" fill="#1d2433">Egress</text>
-  <text x="304" y="516" font-size="11.5" fill="#5a6478">· 53/udp, 80·443/tcp만</text>
+  <text x="304" y="516" font-size="11.5" fill="#5a6478">· 53·123/udp, 80·443/tcp</text>
 
   <!-- zone: public entry -->
   <rect x="500" y="140" width="190" height="200" rx="10" fill="#eef3fb" stroke="#b9cbe8"/>
@@ -64,7 +64,7 @@
   <text x="835" y="332" text-anchor="middle" font-size="11.5" fill="#5a6478">192.168.0.22 · Small</text>
   <text x="835" y="354" text-anchor="middle" font-size="12" fill="#1d2433">SafeDesk 앱 :8000</text>
   <text x="835" y="372" text-anchor="middle" font-size="11.5" fill="#5a6478">web01과 동일 (이중화)</text>
-  <text x="835" y="389" text-anchor="middle" font-size="11.5" fill="#5a6478">세션은 cache에 저장</text>
+  <text x="835" y="389" text-anchor="middle" font-size="11.5" fill="#5a6478">세션 없음 (무상태 API)</text>
 
   <!-- zone: data -->
   <rect x="980" y="120" width="250" height="330" rx="10" fill="#f6f1fb" stroke="#d6cbee"/>
@@ -75,33 +75,46 @@
   <text x="1105" y="220" text-anchor="middle" font-size="12" fill="#1d2433">PostgreSQL :5432</text>
   <text x="1105" y="238" text-anchor="middle" font-size="11.5" fill="#5a6478">web01·02에서만 접속 허용</text>
   <text x="1105" y="255" text-anchor="middle" font-size="11.5" fill="#5a6478">신고 내용은 암호문으로 저장</text>
-  <text x="1105" y="272" text-anchor="middle" font-size="11.5" fill="#5a6478">15분마다 백업 → mon</text>
+  <text x="1105" y="272" text-anchor="middle" font-size="11.5" fill="#5a6478">15분마다 mon이 백업 pull</text>
   <rect x="996" y="300" width="218" height="112" rx="8" fill="#fff" stroke="#6b4fbf" stroke-width="1.6"/>
   <text x="1105" y="324" text-anchor="middle" font-size="15" font-weight="800" fill="#1d2433">cache</text>
   <text x="1105" y="342" text-anchor="middle" font-size="11.5" fill="#5a6478">192.168.0.31 · Small</text>
   <text x="1105" y="364" text-anchor="middle" font-size="12" fill="#1d2433">Redis :6379</text>
-  <text x="1105" y="382" text-anchor="middle" font-size="11.5" fill="#5a6478">세션 · 공개 정보 캐시만</text>
+  <text x="1105" y="382" text-anchor="middle" font-size="11.5" fill="#5a6478">레이트 리밋 카운터만 (IP 해시별)</text>
   <text x="1105" y="399" text-anchor="middle" font-size="11.5" fill="#5a6478">requirepass · web에서만 허용</text>
 
   <!-- SPOF note -->
-  <rect x="1008" y="462" width="222" height="62" rx="8" fill="#fdf0ea" stroke="#e7b9a2"/>
-  <text x="1018" y="484" font-size="12" font-weight="700" fill="#b4471b">알고 남긴 SPOF: db · cache</text>
-  <text x="1018" y="502" font-size="11.5" fill="#5a6478">db → 백업 RPO 15분 · 복구 RTO 1시간</text>
-  <text x="1018" y="518" font-size="11.5" fill="#5a6478">cache → 장애 시 재로그인으로 복구</text>
+  <rect x="1008" y="462" width="222" height="80" rx="8" fill="#fdf0ea" stroke="#e7b9a2"/>
+  <text x="1018" y="484" font-size="12" font-weight="700" fill="#b4471b">알고 남긴 SPOF: lb · db · cache</text>
+  <text x="1018" y="502" font-size="11.5" fill="#5a6478">lb → 코드로 재생성 약 2분 (실측)</text>
+  <text x="1018" y="518" font-size="11.5" fill="#5a6478">db → RPO 182 s · 복구 4 s (실측)</text>
+  <text x="1018" y="534" font-size="11.5" fill="#5a6478">cache → 레이트 리밋만 중단, 서비스 유지</text>
 
   <!-- zone: management -->
   <rect x="500" y="590" width="730" height="240" rx="10" fill="#fff8ee" stroke="#ecd3b0"/>
   <text x="514" y="818" font-size="12.5" font-weight="700" fill="#c25a12">관리 영역 (감시 대상과 분리)</text>
   <rect x="690" y="628" width="330" height="184" rx="8" fill="#fff" stroke="#c25a12" stroke-width="1.6"/>
-  <text x="855" y="654" text-anchor="middle" font-size="15" font-weight="800" fill="#1d2433">mon (bastion 겸용)</text>
+  <text x="855" y="654" text-anchor="middle" font-size="15" font-weight="800" fill="#1d2433">mon</text>
   <text x="855" y="672" text-anchor="middle" font-size="11.5" fill="#5a6478">192.168.0.51 · Medium</text>
   <text x="706" y="698" font-size="12" fill="#1d2433">· Prometheus :9090 (pull) · Grafana :3000</text>
-  <text x="706" y="718" font-size="12" fill="#1d2433">· Loki :3100 (로그 집중화) · Alertmanager</text>
-  <text x="706" y="738" font-size="12" fill="#1d2433">· SSH 경유지: 다른 서버 22는 mon에서만</text>
+  <text x="706" y="718" font-size="12" fill="#1d2433">· Loki :3100 (1년 보관) · Alertmanager</text>
+  <text x="706" y="738" font-size="12" fill="#1d2433">· 보안 알림 (Loki ruler) · 내부 NTP 서버</text>
   <text x="706" y="758" font-size="12" fill="#1d2433">· DB 백업 보관 (원본과 다른 서버)</text>
   <text x="706" y="784" font-size="11.5" fill="#5a6478">Grafana·Prometheus는 외부 포트 없음,</text>
   <text x="706" y="800" font-size="11.5" fill="#5a6478">SSH 터널로만 열람</text>
 
+  <rect x="514" y="628" width="160" height="150" rx="8" fill="#fff" stroke="#c25a12" stroke-width="1.6"/>
+  <text x="594" y="654" text-anchor="middle" font-size="15" font-weight="800" fill="#1d2433">bastion</text>
+  <text x="594" y="672" text-anchor="middle" font-size="11.5" fill="#5a6478">192.168.0.5 · Small</text>
+  <text x="594" y="698" text-anchor="middle" font-size="12" fill="#1d2433">SSH 단일 진입점</text>
+  <text x="594" y="716" text-anchor="middle" font-size="11.5" fill="#5a6478">다른 VM 22는 여기서만</text>
+  <text x="594" y="734" text-anchor="middle" font-size="11.5" fill="#5a6478">키 인증만 · 접근 기록 1년</text>
+  <text x="594" y="752" text-anchor="middle" font-size="11.5" fill="#5a6478">k6 부하 발신</text>
+  <rect x="1036" y="738" width="190" height="84" rx="8" fill="#eef7f1" stroke="#9fcdb0"/>
+  <text x="1046" y="758" font-size="12" font-weight="700" fill="#2c7a4b">전 VM 공통 (S4 개선)</text>
+  <text x="1046" y="776" font-size="11" fill="#1d2433">ufw 기본 차단 — 들어오고 나감</text>
+  <text x="1046" y="793" font-size="11" fill="#1d2433">역할별 허용만, 443은 구축 후 삭제</text>
+  <text x="1046" y="810" font-size="11" fill="#1d2433">Alloy 마스킹 → Loki</text>
   <!-- ===== arrows ===== -->
   <!-- user -> VR -->
   <path d="M230,213 C262,213 262,380 290,380" fill="none" stroke="#1f5fbf" stroke-width="2.2" marker-end="url(#mBlue)"/>
@@ -123,12 +136,12 @@
   <!-- operator -> VR -> mon -->
   <path d="M230,653 C262,653 262,520 290,520" fill="none" stroke="#c25a12" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#mOrange)"/>
   <text x="258" y="586" text-anchor="end" font-size="12" font-weight="700" fill="#c25a12">SSH 2222</text>
-  <path d="M462,520 C560,520 600,700 688,700" fill="none" stroke="#c25a12" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#mOrange)"/>
-  <text x="500" y="506" font-size="11.5" font-weight="700" fill="#c25a12">→ mon:22</text>
+  <path d="M462,520 C490,520 490,690 512,690" fill="none" stroke="#c25a12" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#mOrange)"/>
+  <text x="472" y="506" font-size="11.5" font-weight="700" fill="#c25a12">→ bastion:22</text>
   <!-- mon -> others ssh jump -->
-  <path d="M760,628 C700,560 640,400 610,322" fill="none" stroke="#c25a12" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#mOrange)"/>
-  <text x="652" y="440" text-anchor="end" font-size="11.5" font-weight="700" fill="#c25a12">SSH 점프</text>
-  <text x="652" y="456" text-anchor="end" font-size="11.5" font-weight="700" fill="#c25a12">(ProxyJump)</text>
+  <path d="M594,626 L594,322" fill="none" stroke="#c25a12" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#mOrange)"/>
+  <text x="602" y="440" font-size="11.5" font-weight="700" fill="#c25a12">SSH 점프</text>
+  <text x="602" y="456" font-size="11.5" font-weight="700" fill="#c25a12">(전 VM 22)</text>
 
   <!-- metrics pull mon -> app/data -->
   <path d="M850,628 L850,404" fill="none" stroke="#6b4fbf" stroke-width="1.8" stroke-dasharray="3 4" marker-end="url(#mPurple)"/>

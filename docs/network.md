@@ -39,24 +39,41 @@
 | **db** | 5432/tcp | web01, web02 | PostgreSQL (**web에서만**) |
 | | 22/tcp | bastion, mon | 관리 / 15분 백업 pull(mon) |
 | | 9100, 9187/tcp | mon | node / postgres exporter |
-| **cache** | 6379/tcp | web01, web02 | Redis 세션 (requirepass) |
+| **cache** | 6379/tcp | web01, web02 | Redis 레이트 리밋 카운터 (requirepass) |
 | | 22/tcp | bastion | 관리 |
 | | 9100, 9121/tcp | mon | node / redis exporter |
 | **mon** | 22/tcp | bastion | 관리 |
 | | 123/udp | 내부망 | 내부 NTP 서버 (chrony) |
-| | 3100/tcp | 전 VM | Loki (promtail 로그 push) |
+| | 3100/tcp | 전 VM | Loki (Alloy 로그 push) |
 | | 9090, 3000, 9093 | **127.0.0.1에만 바인드** | Prometheus·Grafana·Alertmanager (SSH 터널: `ssh -L 3000:127.0.0.1:3000 sd-mon`) |
 
 - SSH는 전 호스트 **키 인증만** (`PasswordAuthentication no`, `PermitRootLogin no`).
 - 각 호스트 22번은 bastion에서만 (db만 백업용으로 mon 추가) → 관리 접근 경로 1개, 접근 로그도 bastion에 집중.
-- **아웃바운드(ufw outgoing)**: 기본 허용, 단 mon 외 VM은 `mon:123/udp`만 허용하고 외부 123/udp 차단.
+- **아웃바운드(ufw outgoing)**: 12/10(S4 개선)부터 **기본 차단** + 아래 허용 목록. (이전: 기본 허용, mon 외 VM의 외부 123만 차단)
+
+### 2-1. 나가는 방향 허용 목록 (ufw default deny outgoing, 코드: `roles.tf` `out_*`)
+
+| 대상 | 허용 (목적지:포트) | 이유 |
+|---|---|---|
+| 전 VM 공통 | any:53 (udp·tcp), any:67/udp, any:80/tcp | DNS, **DHCP 임대 갱신(막으면 IP를 잃음)**, Ubuntu 보안 업데이트(서명 검증) |
+| 전 VM (구축 단계만) | any:443/tcp | apt·pip·Grafana 저장소·k6 — **cloud-init 마지막에 삭제**(`egress_lockdown`) |
+| mon 외 전 VM | mon:123/udp, mon:3100/tcp | 내부 NTP(A안), 로그 전송(Alloy) |
+| bastion | 각 VM:22, lb:80·443 | 관리 SSH, k6 |
+| lb | web01·02:8000 | 앱 |
+| web01·02 | db:5432, cache:6379 | DB, 레이트 리밋 |
+| mon | any:123/udp, 각 VM:9100, lb:9113, db:9187·22, cache:9121, web01·02:8000 | 외부 NTP, 지표 수집, 15분 백업 pull |
+| db, cache | (공통만) | 바깥으로 먼저 나갈 일이 없음 |
+
+- 차단은 ufw 로그(`[UFW BLOCK] … OUT=`)로 남고 Loki ruler가 `EgressBlocked`(80·443 제외) 알림 — S4 실측 +8 s
+- 남은 위험: 80번으로의 유출 — 도메인 기반 egress 프록시가 필요(상용화 시)
+- 주의: ufw 로그는 분당 3건·묶음 10건 한도 → 잡음이 한도를 쓰면 사고 기록이 누락됨(S4에서 실제 발생, 자체 측정 스크립트 원인 → chrony 기준으로 교체)
 
 ## 3. 주요 흐름 요약
 ```
 사용자 ─443→ lb ─8000→ web01/02 ─5432→ db
                               └─6379→ cache
 관리자(VPN) ─2222→ bastion ─22→ 각 호스트
-각 호스트 ─promtail→ mon:3100 (Loki)      mon ─scrape→ 각 exporter
+각 호스트 ─Alloy(마스킹)→ mon:3100 (Loki)      mon ─scrape→ 각 exporter
 mon ─ssh→ db : pg_dump (15분, pull 방식) → mon에 보관
 ```
 
@@ -67,7 +84,7 @@ mon ─ssh→ db : pg_dump (15분, pull 방식) → mon에 보관
   - 후보: A mon만 외부 NTP / B htpdate(443) / C 열지 않음(kvm-clock) / ~~D 목적지 IP 제한~~ (CloudStack egress는 출발지 CIDR만 지정 → 불가, 11/22 확인)
   - 보고서: "측정 기반 결정" 사례로 트레이드오프 절에 넣는다
 - **백업 방식 (확정)**: db → mon push 대신 **mon이 db로 pull**. db에서 mon으로 가는 길을 새로 안 열어도 되고, db가 털려도 백업을 지우거나 조작할 수 없음.
-- **S4 개선 설계 후보**: 지금 egress는 네트워크 전체에 443을 열어둔 상태. 사고 후 개선안으로 **호스트별 egress 허용 목록**(db·cache는 외부 통신 차단, ufw `default deny outgoing`)을 적용하고 전후 비교 → ⑧ "개선 설계와 전후 수치"
+- **S4 개선 (12/10 적용)**: 호스트별 egress 허용 목록 → 2-1절, 전후 비교는 `scenarios/s4-secret-egress/README.md`
 
 ## 5. NTP 보류 결정을 위한 시계 drift 실측 (11/22 ~ 11/29)
 

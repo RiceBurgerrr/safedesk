@@ -1,4 +1,4 @@
-Warning: Permanently added '[10.0.1.82]:2222' (ED25519) to the list of known hosts.
+Warning: Permanently added '[x.x.x.x]:2222' (ED25519) to the list of known hosts.
 
          /\      Grafana   /‾‾/  
     /\  /  \     |\  __   /  /   

@@ -1,0 +1,31 @@
+# SafeDesk 관측 기간 가용성 — 조회 시각 2026-12-12 05:57:27 UTC (Prometheus @ mon)
+# 정상 정의: web 1대 이상 up, lb up, db up 이 동시에 성립 (서버 기준, 사용자 요청 기준 아님)
+
+## Prometheus 수집 시작 시각 (epoch)
+PromQL: min_over_time(timestamp(up{job="prometheus"})[7d:1m])
+결과: 1796901586.498
+
+## 관측 시간 (시간, 15초 수집 횟수 기준)
+PromQL: count_over_time(up{job="prometheus"}[7d]) * 15 / 3600
+결과: 42.62916666666667
+
+## 1분 표본 수 (전체)
+PromQL: count_over_time((max(up{job="safedesk-app"}) * on() max(up{job="node",host="lb"}) * on() max(up{job="node",host="db"}))[7d:1m])
+결과: 2558
+
+## 1분 표본 수 (정상)
+PromQL: sum_over_time((max(up{job="safedesk-app"}) * on() max(up{job="node",host="lb"}) * on() max(up{job="node",host="db"}))[7d:1m])
+결과: 2558
+
+## 정상 비율
+PromQL: avg_over_time((max(up{job="safedesk-app"}) * on() max(up{job="node",host="lb"}) * on() max(up{job="node",host="db"}))[7d:1m])
+결과: 1
+
+## 앱 요청 수 (/metrics 제외)
+PromQL: sum(increase(safedesk_http_requests_total[7d]))
+결과: 0
+
+## 앱 5xx 비율
+PromQL: sum(increase(safedesk_http_requests_total{status=~"5.."}[7d])) / sum(increase(safedesk_http_requests_total[7d]))
+결과: 없음(결과 없음)
+
